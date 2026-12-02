@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pop Manager: The Church Hall</title>
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand">POP MANAGER <small>Level 1 · The Church Hall</small></div>
+  <div id="stats"></div>
+  <div class="speed"><button data-speed="0" title="Pause (space)">❚❚</button><button data-speed="1">▶</button><button data-speed="2">▶▶</button><button data-speed="3">▶▶▶</button></div>
+  <div class="places"><button data-place="hall">⛪ Church hall</button><button data-place="house">🏠 14 Elm Terrace</button></div>
+</header>
+<main>
+  <section id="stage"><div id="banner" hidden></div><div id="subs"></div></section>
+  <aside id="side">
+    <nav id="tabs">
+      <button data-tab="band">Band</button><button data-tab="week">Week</button><button data-tab="build">Build</button>
+      <button data-tab="levers">Levers</button><button data-tab="fans">Fans</button><button data-tab="desk">Songs</button><button data-tab="ledger">Ledger</button>
+    </nav>
+    <div id="panel"></div>
+  </aside>
+</main>
+<div id="modal" hidden><div class="card" id="modalCard"></div></div>
+<audio id="radio" loop></audio>
+<footer><img src="/death-cult.png" alt="Death Cult" height="28"></footer>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
