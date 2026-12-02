@@ -24,7 +24,7 @@ export default async (req: Request) => {
     });
     const body = await r.json().catch(() => ({}));
     if (!r.ok) {
-      const msg = String((body as { error?: { message?: string } }).error?.message ?? r.status);
+      const e0 = (Array.isArray(body) ? body[0] : body) as { error?: { message?: string } }; const msg = String(e0?.error?.message ?? r.status);
       const blocked = /safety|block|policy|copyright|artist/i.test(msg);
       await jobs.setJSON(id, { ...job, status: 'failed', reason: blocked ? 'The studio refused that one. Try describing it differently.' : 'The studio had a technical problem.', detail: `${r.status} ${JSON.stringify(body)}`.slice(0, 400) });
       console.error('lyria error', r.status, msg); return;
