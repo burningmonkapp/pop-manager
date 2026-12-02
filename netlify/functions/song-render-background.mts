@@ -12,10 +12,10 @@ function findAudio(x: unknown): { data: string; mime?: string } | null {
 
 export default async (req: Request) => {
   const { id, prompt, model } = await req.json() as { id: string; prompt: string; model: string };
-  const jobs = getStore('song-jobs');
+  const jobs = getStore({ name: 'song-jobs', consistency: 'strong' });
   const job = await jobs.get(id, { type: 'json' }) as { status: string } | null;
   // only render jobs that song-start queued, and only for the prompt that produced the id
-  if (!job || job.status !== 'queued' || (await jobId(prompt, model)) !== id) return;
+  if (!job || job.status !== 'queued' || (await jobId(prompt, model)) !== id) { console.error('render skipped', id, job?.status); return; }
   await jobs.setJSON(id, { ...job, status: 'rendering' });
   try {
     const r = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
@@ -32,7 +32,7 @@ export default async (req: Request) => {
     const audio = findAudio(body);
     if (!audio) { await jobs.setJSON(id, { ...job, status: 'failed', reason: 'No audio came back.' }); return; }
     const bytes = Uint8Array.from(atob(audio.data), c => c.charCodeAt(0));
-    await getStore('song-audio').set(id, bytes.buffer as ArrayBuffer, { metadata: { mime: audio.mime ?? 'audio/mpeg' } });
+    await getStore({ name: 'song-audio', consistency: 'strong' }).set(id, bytes.buffer as ArrayBuffer, { metadata: { mime: audio.mime ?? 'audio/mpeg' } });
     await jobs.setJSON(id, { ...job, status: 'done', mime: audio.mime ?? 'audio/mpeg' });
   } catch (e) {
     console.error(e); await jobs.setJSON(id, { ...job, status: 'failed', reason: 'The studio had a technical problem.' });
