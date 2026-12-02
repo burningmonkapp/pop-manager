@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/legacy.mjs",
     "check": "tsc -p . && tsc -p netlify",
     "sim": "tsx scripts/level1.ts"
   },
