@@ -1,0 +1,34 @@
+.brand a { color: inherit; text-decoration: none; }
+.pe { font-size: 12px; color: var(--dim); display: flex; gap: 4px; align-items: center; margin-left: 6px; }
+#side { width: 430px; }
+#tabs button .badge { background: var(--pink); color: #1b1430; border-radius: 8px; padding: 0 5px; margin-left: 3px; font-size: 11px; font-weight: 700; }
+.portrait { image-rendering: pixelated; width: 56px; height: 88px; background: #120d22; border: 1px solid var(--line); border-radius: 6px; flex: none; }
+.portrait.big { width: 84px; height: 132px; }
+.who { display: flex; gap: 10px; align-items: flex-start; }
+.who h3 { margin: 0 0 2px; }
+.small { font-size: 12px; color: var(--dim); }
+.mood { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.mood span { font-size: 11.5px; padding: 1px 6px; border-radius: 10px; background: #2e2452; }
+.mood span.p { background: #1f4d36; color: #b9ffd5; } .mood span.n { background: #4d1f2c; color: #ffc2cf; }
+.want { background: #3b2f12; color: #ffe38a; border-radius: 6px; padding: 4px 8px; font-size: 12.5px; margin: 6px 0; }
+.pips { letter-spacing: 1px; color: var(--gold); font-size: 11px; }
+.sched { border-collapse: collapse; width: 100%; font-size: 11.5px; }
+.sched td, .sched th { padding: 1px 2px; border: 0; text-align: center; } .sched select { font-size: 11px; padding: 1px; width: 100%; }
+.sched select.on { border-color: var(--gold); }
+.act-h { display: flex; justify-content: space-between; align-items: center; margin: 10px 0 4px; }
+.act-h b { font-size: 15px; }
+.mini { display: grid; grid-template-columns: 30px 1fr; gap: 6px; align-items: center; padding: 4px; border-radius: 6px; cursor: pointer; }
+.mini:hover { background: #2a2148; } .mini.sel { background: #3a2c63; }
+.mini canvas, .mini img { width: 28px; height: 44px; image-rendering: pixelated; }
+.prog { height: 9px; background: #120d22; border-radius: 5px; overflow: hidden; } .prog i { display: block; height: 100%; background: var(--gold); }
+.sleeve { width: 100%; max-width: 300px; border-radius: 4px; display: block; margin: 6px 0; image-rendering: auto; }
+.track { display: grid; grid-template-columns: 22px 1fr auto; gap: 6px; align-items: center; font-size: 12.5px; padding: 3px 0; border-bottom: 1px solid #2a2148; }
+.meter { height: 14px; background: #120d22; border-radius: 7px; overflow: hidden; margin: 8px 0; } .meter i { display: block; height: 100%; background: linear-gradient(90deg, #ff4d6d, #ffd23f, #5bff9b); transition: width .4s; }
+.beat { padding: 2px 0; } .beat.good { color: #5bff9b; } .beat.bad { color: #ff6b8b; } .beat.event { color: #ffd23f; }
+.offer { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-bottom: 8px; background: var(--card); }
+.offer label { display: flex; gap: 6px; font-size: 12.5px; align-items: flex-start; margin: 2px 0; }
+.chart td:first-child { width: 22px; color: var(--dim); } .chart tr.me td { color: var(--gold); }
+.thought { font-style: italic; color: #e9dcff; font-size: 12.5px; }
+.story { font-size: 12px; color: var(--dim); margin: 0; padding-left: 16px; }
+.row .bar { width: 80px; flex: none; }
+.mini .row .bar { width: 70px; }

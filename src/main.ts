@@ -282,7 +282,12 @@ function gymPrep() {
 }
 function endModal() {
   if (!g.over) return;
-  modal(`<h2>${g.over.won ? 'Sunday night' : 'Sunday night'}</h2><p>${esc(g.over.text)}</p><p class="hint">Level 2, the regional tour, is next on the build list.</p><p><button id="again" class="on">Play the week again</button></p>`);
+  modal(`<h2>${g.over.won ? 'Sunday night' : 'Sunday night'}</h2><p>${esc(g.over.text)}</p><p class="hint">${g.over.won ? "Ron's label wants to sign them. A house on Elm Terrace, a warehouse, a year." : 'Ron will take them to the label anyway. Cheaper.'}</p><p><button id="toLabel" class="on">Take them to the label</button> <button id="again">Play the week again</button></p>`);
+  $('#toLabel').onclick = () => {
+    const carry = { name: 'Elm Terrace', fame: g.fame, members: g.members.filter(m => !m.quit).map(m => ({ name: m.name, trait: m.trait, role: m.role, dance: m.dance, vocals: m.vocals, stress: m.stress, split: m.split, fame: m.fame })) };
+    try { localStorage.setItem('pop-carry', JSON.stringify(carry)); } catch { /* */ }
+    location.href = '/label/?carry=1';
+  };
   $('#again').onclick = () => { g = newGame(); lastSubs = 0; lastMerch = 0; lastTea = 0; save(); closeModal(); panelSig = ''; };
 }
 if (g.over) endModal();

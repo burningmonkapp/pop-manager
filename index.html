@@ -2,29 +2,39 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pop Manager: The Church Hall</title>
+<title>Pop Manager</title>
 <link rel="stylesheet" href="/src/style.css">
+<style>
+  body { align-items: center; justify-content: center; text-align: center; }
+  .title { margin: auto; max-width: 640px; padding: 24px; }
+  h1 { font: 900 56px/1 "Arial Black", Arial, sans-serif; color: var(--pink); letter-spacing: .04em; margin: 0 0 8px; }
+  .tag { color: var(--dim); margin-bottom: 28px; }
+  .menu { display: grid; gap: 10px; }
+  .menu a { display: block; padding: 14px 18px; border: 2px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); text-decoration: none; text-align: left; }
+  .menu a:hover { border-color: var(--pink); }
+  .menu b { display: block; font-size: 18px; } .menu span { color: var(--dim); font-size: 13px; }
+  #cast { image-rendering: pixelated; margin: 12px auto 18px; display: block; }
+</style>
 </head>
 <body>
-<header id="top">
-  <div class="brand">POP MANAGER <small>Level 1 · The Church Hall</small></div>
-  <div id="stats"></div>
-  <div class="speed"><button data-speed="0" title="Pause (space)">❚❚</button><button data-speed="1">▶</button><button data-speed="2">▶▶</button><button data-speed="3">▶▶▶</button></div>
-  <div class="places"><button data-place="hall">⛪ Church hall</button><button data-place="house">🏠 14 Elm Terrace</button></div>
-</header>
-<main>
-  <section id="stage"><div id="banner" hidden></div><div id="subs"></div></section>
-  <aside id="side">
-    <nav id="tabs">
-      <button data-tab="band">Band</button><button data-tab="week">Week</button><button data-tab="build">Build</button>
-      <button data-tab="levers">Levers</button><button data-tab="fans">Fans</button><button data-tab="desk">Songs</button><button data-tab="ledger">Ledger</button>
-    </nav>
-    <div id="panel"></div>
-  </aside>
-</main>
-<div id="modal" hidden><div class="card" id="modalCard"></div></div>
-<audio id="radio" loop></audio>
-<footer><img src="/hall/death-cult.png" alt="Death Cult" height="28"></footer>
-<script type="module" src="/src/main.ts"></script>
+<div class="title">
+  <h1>POP MANAGER</h1>
+  <div class="tag">Four kids, a church hall, and everything that happens next.</div>
+  <canvas id="cast" width="420" height="132"></canvas>
+  <div class="menu">
+    <a href="/hall/"><b>Level 1: The Church Hall</b><span>One week, one band, one terraced house. Get them a grade B at the school gym and keep all four.</span></a>
+    <a href="/label/" id="labelLink"><b>Year one: The Label</b><span>Several acts on Elm Terrace, brands, charts, albums, match days, and the Christmas number one.</span></a>
+    <a href="/041/"><b>Slice 0.4.1 (archive)</b><span>The previous build, kept as it was.</span></a>
+  </div>
+</div>
+<footer><img src="/death-cult.png" alt="Death Cult" height="28"></footer>
+<script type="module">
+  import { drawPerson } from '/src/shared/sprites.ts';
+  import { randomLook } from '/src/shared/look.ts';
+  const c = document.getElementById('cast'), x = c.getContext('2d'); x.imageSmoothingEnabled = false;
+  const faces = ['happy', 'ok', 'happy', 'sad', 'happy', 'angry', 'happy'];
+  for (let i = 0; i < 7; i++) x.drawImage(drawPerson(randomLook(Math.random), i % 3 === 1 ? 'cheer' : 'stand', faces[i]), 4 + i * 60, 0, 56, 88 * 1.5);
+  try { if (localStorage.getItem('pop-label-v6')) document.querySelector('#labelLink b').textContent = 'Year one: The Label (continue)'; } catch {}
+</script>
 </body>
 </html>

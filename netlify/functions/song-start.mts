@@ -19,7 +19,7 @@ export default async (req: Request) => {
   if (existing) return json({ id, ...existing });
   // daily limits, per player and for the whole site
   const day = new Date().toISOString().slice(0, 10), rate = getStore({ name: 'song-rate', consistency: 'strong' });
-  const perPlayer = Number(Netlify.env.get('SONG_DAILY_PER_PLAYER') || 3), perSite = Number(Netlify.env.get('SONG_DAILY_SITE') || 30);
+  const perPlayer = Number(Netlify.env.get('SONG_DAILY_PER_PLAYER') || 8), perSite = Number(Netlify.env.get('SONG_DAILY_SITE') || 40);
   const pk = `${day}/p/${player}`, sk = `${day}/site`;
   const pn = Number(await rate.get(pk) ?? 0), sn = Number(await rate.get(sk) ?? 0);
   if (pn >= perPlayer) return json({ status: 'limited', reason: 'The studio is booked up for you today. Try tomorrow.' }, 429);

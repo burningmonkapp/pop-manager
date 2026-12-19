@@ -1,3 +1,6 @@
 import { defineConfig } from 'vite';
-// The church hall slice lives at /hall/. The site root serves the recovered 0.4.1 build (legacy/0.4.1).
-export default defineConfig({ base: '/hall/', build: { target: 'es2022', outDir: 'dist/hall', emptyOutDir: true } });
+import { resolve } from 'node:path';
+// Three pages: the title, the church hall (level 1) and the label (year one). The recovered 0.4.1 build is copied to /041/ after the build.
+export default defineConfig({
+  build: { target: 'es2022', rollupOptions: { input: { main: resolve(__dirname, 'index.html'), hall: resolve(__dirname, 'hall/index.html'), label: resolve(__dirname, 'label/index.html') } } },
+});

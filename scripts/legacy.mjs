@@ -1,5 +1,5 @@
-// Copy the recovered 0.4.1 build into the site root after the Vite build.
-import { cpSync } from 'node:fs';
-cpSync('legacy/0.4.1/index.html', 'dist/index.html');
-cpSync('legacy/0.4.1/assets', 'dist/assets', { recursive: true });
-cpSync('public/death-cult.png', 'dist/death-cult.png');
+// The recovered 0.4.1 build: its page goes to /041/, its assets to /assets (they load from there by absolute path).
+import { cpSync, mkdirSync } from 'node:fs';
+mkdirSync('dist/041', { recursive: true });
+cpSync('legacy/0.4.1/index.html', 'dist/041/index.html');
+cpSync('legacy/0.4.1/assets', 'dist/assets', { recursive: true, force: false, errorOnExist: false });

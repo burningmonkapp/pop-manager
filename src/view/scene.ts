@@ -1,6 +1,8 @@
 // Two isometric places: the church hall (work) and the band's terrace house (life).
 // Placeholder art: tinted tiles, low walls, prop blocks with icons, simple figures.
-import { Application, Container, Graphics, Text } from 'pixi.js';
+import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
+import { drawPerson, lookFromId, type Face, type Pose } from '../shared/sprites';
+import type { Look } from '../shared/look';
 import { HALL, HOUSE, OBJ, canBuild, type Game, type Member, type ObjType } from '../sim/world';
 
 const TW = 64, TH = 32, WALL = 30;
@@ -124,18 +126,24 @@ export class Scenes {
     }
   }
 
+  private textures = new Map<string, Texture>();
   private figure(id: string, col: number, small: boolean, place: Place, onTap: () => void) {
     let c = this.figures.get(id);
     if (!c) {
       c = new Container(); c.eventMode = 'static'; c.cursor = 'pointer'; c.on('pointertap', e => { e.stopPropagation(); onTap(); });
-      const g = new Graphics(); const s = small ? 0.62 : 1;
-      g.ellipse(0, 0, 9 * s, 4 * s).fill({ color: 0, alpha: 0.35 });
-      g.roundRect(-7 * s, -26 * s, 14 * s, 24 * s, 6 * s).fill(col).stroke({ width: 2, color: 0x1b1430 });
-      g.circle(0, -31 * s, 7 * s).fill(0xf4d3b5).stroke({ width: 2, color: 0x1b1430 });
-      c.addChild(g); this.figures.set(id, c); this.dyn[place].addChild(c);
+      const sh = new Graphics().ellipse(0, 0, small ? 7 : 10, small ? 3 : 4).fill({ color: 0, alpha: 0.35 });
+      const b = new Sprite(); b.label = 'body'; b.anchor.set(0.5, 1); b.scale.set(small ? 1.6 : 2.2);
+      c.addChild(sh, b); this.figures.set(id, c); this.dyn[place].addChild(c);
+      (c as Container & { look?: Look }).look = { ...lookFromId(id.replace(/-(refl|double)$/, '')), ...(small ? {} : { top: col }) };
     }
     if (c.parent !== this.dyn[place]) this.dyn[place].addChild(c);
     return c;
+  }
+  /** Set the pixel sprite for a figure: pose, face and, for fans, a placard. */
+  private body(c: Container, pose: Pose, face: Face, placard?: number) {
+    const look = (c as Container & { look?: Look }).look!, key = `${JSON.stringify(look)}|${pose}|${face}|${placard ?? ''}`;
+    let t = this.textures.get(key); if (!t) { t = Texture.from(drawPerson(look, pose, face, placard)); t.source.scaleMode = 'nearest'; this.textures.set(key, t); }
+    (c.getChildByLabel('body') as Sprite).texture = t;
   }
 
   render(g: Game, now: number) {
@@ -153,6 +161,8 @@ export class Scenes {
       const sleeping = m.doing.startsWith('Asleep');
       c.position.set(p.x, p.y - (moving ? Math.abs(Math.sin(now / 90)) * 2 : m.doing.startsWith('Rehears') ? Math.abs(Math.sin(now / 120 + m.x)) * 6 : 0));
       c.rotation = sleeping ? -1.35 : 0; c.zIndex = p.y;
+      const face: Face = sleeping ? 'asleep' : m.stress > 70 ? 'angry' : m.stress < 30 && m.needs.fun > 50 ? 'happy' : m.needs.sleep < 25 ? 'sad' : 'ok';
+      this.body(c, moving ? (Math.floor(now / 160) % 2 ? 'walk1' : 'walk2') : /Signing/.test(m.doing) ? 'sit' : /Rehears/.test(m.doing) && Math.floor(now / 500) % 3 === 0 ? 'cheer' : /TV|Eating|Lunch/.test(m.doing) ? 'sit' : 'stand', face);
       this.nameTag(c, m);
       this.publicSelf(m, now, seen);
     }
@@ -162,11 +172,13 @@ export class Scenes {
       const c = this.figure(f.id, fav?.colour ?? 0xffffff, true, 'hall', () => this.onPick('fan', f.id)); seen.add(f.id);
       const p = iso(f.x, f.y); c.position.set(p.x, p.y - (f.state === 'walk' || f.state === 'leave' ? Math.abs(Math.sin(now / 80 + f.x)) * 2 : f.mood > 75 ? Math.abs(Math.sin(now / 70)) * 4 : 0)); c.zIndex = p.y;
       c.alpha = f.mood < 25 ? 0.7 : 1;
+      const walking = f.state === 'walk' || f.state === 'leave';
+      this.body(c, walking ? (Math.floor(now / 170 + f.x) % 2 ? 'walk1' : 'walk2') : f.mood > 75 && Math.floor(now / 350 + f.x * 3) % 2 ? 'cheer' : 'stand', f.mood > 70 ? 'happy' : f.mood < 30 ? 'angry' : 'ok', f.kind === 'screamer' ? fav?.colour : undefined);
     }
     // staff
     for (const s of g.staff) {
       const c = this.figure(s.id, s.type === 'cleaner' ? 0x8d99ae : 0xe9c46a, false, 'hall', () => {}); seen.add(s.id);
-      const p = iso(s.x, s.y); c.position.set(p.x, p.y); c.zIndex = p.y;
+      const p = iso(s.x, s.y); c.position.set(p.x, p.y); c.zIndex = p.y; this.body(c, Math.floor(now / 200) % 2 ? 'walk1' : 'walk2', 'ok');
     }
     for (const [id, c] of this.figures) if (!seen.has(id)) { c.destroy({ children: true }); this.figures.delete(id); }
     if (this.bubble && now > this.bubble.until) { this.bubble.t.destroy(); this.bubble = null; }
@@ -177,7 +189,7 @@ export class Scenes {
     const icon = m.condition === 'frosted' ? '💇 ' : m.condition === 'keychange' ? '🎵 ' : '';
     const mood = m.stress > 70 ? ' 💢' : m.needs.sleep < 20 ? ' 💤' : m.needs.food < 20 ? ' 🍔' : '';
     const text = `${icon}${m.name}${mood}`;
-    if (!t) { t = label(text, 10); t.label = 'tag'; t.position.set(0, 10); c.addChild(t); }
+    if (!t) { t = label(text, 10); t.label = 'tag'; t.position.set(0, 12); c.addChild(t); }
     if (t.text !== text) t.text = text;
   }
 
@@ -190,14 +202,14 @@ export class Scenes {
       const lag = m.split > 35 ? hist[0] ?? m : m;
       const c = this.figure(id, m.colour, false, 'house', () => this.onPick('member', m.id));
       const base = iso(HOUSE.mirror.x, 0.05); const dx = (lag.x - HOUSE.mirror.x) * 10;
-      c.position.set(base.x + dx, base.y - 14); c.scale.set(0.55); c.alpha = 0.55; c.zIndex = -1;
+      c.position.set(base.x + dx, base.y - 14); c.scale.set(0.55); c.alpha = 0.55; c.zIndex = -1; this.body(c, 'stand', 'ok');
     }
     const h = Math.floor(this.game.minute / 60) % 24;
     if (m.split > 50 && m.loc === 'house' && (h >= 23 || h < 4)) {
       const id = `${m.id}-double`; seen.add(id);
       const c = this.figure(id, m.colour, false, 'house', () => this.onPick('member', m.id));
       const p = iso(4.5 + Math.sin(now / 2600) * 3, 5.8 + Math.cos(now / 3100) * 0.7);
-      c.position.set(p.x, p.y); c.zIndex = p.y; c.alpha = 0.18 + 0.22 * Math.abs(Math.sin(now / 150));
+      c.position.set(p.x, p.y); c.zIndex = p.y; c.alpha = 0.18 + 0.22 * Math.abs(Math.sin(now / 150)); this.body(c, Math.floor(now / 300) % 2 ? 'walk1' : 'walk2', 'happy');
     }
   }
 
