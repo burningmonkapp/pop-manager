@@ -15,8 +15,8 @@ export default async (req: Request) => {
   const prompt = buildPrompt(body.style as SongStyle);
   const id = await jobId(prompt, model);
   const jobs = getStore({ name: 'song-jobs', consistency: 'strong' });
-  const existing = await jobs.get(id, { type: 'json' });
-  if (existing) return json({ id, ...existing });
+  const existing = await jobs.get(id, { type: 'json' }) as { status: string } | null;
+  if (existing && existing.status !== 'failed') return json({ id, ...existing });
   // daily limits, per player and for the whole site
   const day = new Date().toISOString().slice(0, 10), rate = getStore({ name: 'song-rate', consistency: 'strong' });
   const perPlayer = Number(Netlify.env.get('SONG_DAILY_PER_PLAYER') || 8), perSite = Number(Netlify.env.get('SONG_DAILY_SITE') || 40);
