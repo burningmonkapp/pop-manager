@@ -79,8 +79,11 @@ export class LabelView {
   selected: string | null = null;
   onPick: (kind: 'member' | 'room' | 'house', id: string) => void = () => {};
   onBuild: (t: RoomType, x: number, y: number) => void = () => {};
+  onDrop: (id: string, spot: string | null, house: number | null) => void = () => {};
+  onShout: (id: string) => void = () => {};
+  private carry: { id: string; sx: number; sy: number; moved: boolean; x: number; y: number } | null = null;
   private g!: Label;
-  private hitSprite = false;
+  private hitSprite = false; private carryDone = false;
   private drag: { x: number; y: number; wx: number; wy: number; moved: boolean } | null = null;
 
   async init(el: HTMLElement) {
@@ -93,11 +96,19 @@ export class LabelView {
     const st = this.app.stage; st.eventMode = 'static'; st.hitArea = this.app.screen;
     st.on('pointerdown', e => { this.drag = { x: e.global.x, y: e.global.y, wx: this.world.x, wy: this.world.y, moved: false }; });
     st.on('pointermove', e => {
+      if (this.carry) {
+        const c = this.carry; if (Math.abs(e.global.x - c.sx) + Math.abs(e.global.y - c.sy) > 8) c.moved = true;
+        if (c.moved) { const p = this.toGrid(e.global.x, e.global.y); c.x = p.x; c.y = p.y; this.drag = null; return; }
+      }
       if (this.drag) { const dx = e.global.x - this.drag.x, dy = e.global.y - this.drag.y; if (Math.abs(dx) + Math.abs(dy) > 6) this.drag.moved = true; if (this.drag.moved) { this.world.x = this.drag.wx + dx; this.world.y = this.drag.wy + dy; } }
       this.hover(e.global.x, e.global.y);
     });
-    st.on('pointerup', e => { const d = this.drag; this.drag = null; if (d && !d.moved && !this.hitSprite) this.tap(e.global.x, e.global.y); this.hitSprite = false; });
+    st.on('pointerup', e => {
+      if (this.carry) { const c = this.carry; this.carry = null; if (c.moved) { this.carryDone = true; this.drag = null; this.hitSprite = false; const hit = this.spotAt(c.x, c.y), w = this.walkers.get(c.id);
+        if (w && hit) { w.x = c.x; w.y = c.y; w.path = []; w.region = hit.region; w.dest = ''; } this.onDrop(c.id, hit?.spot ?? null, hit?.house ?? null); return; } }
+      const d = this.drag; this.drag = null; if (d && !d.moved && !this.hitSprite) this.tap(e.global.x, e.global.y); this.hitSprite = false; });
     st.on('pointerupoutside', () => { this.drag = null; });
+    this.app.canvas.addEventListener('contextmenu', e => e.preventDefault());
     this.app.canvas.addEventListener('wheel', e => { e.preventDefault(); this.zoomAt(e.offsetX, e.offsetY, e.deltaY < 0 ? 1.12 : 1 / 1.12); }, { passive: false });
     this.focus('start');
   }
@@ -203,7 +214,12 @@ export class LabelView {
     if (!c) {
       c = new Container(); const shadow = new Graphics().ellipse(0, 0, 10, 4).fill({ color: 0, alpha: 0.3 }); const s = new Sprite(); s.label = 'body'; s.anchor.set(0.5, 1); s.scale.set(2.2);
       c.addChild(shadow, s);
-      if (onTap) { c.eventMode = 'static'; c.cursor = 'pointer'; c.on('pointerdown', () => { this.hitSprite = true; }); c.on('pointertap', e => { e.stopPropagation(); onTap(); }); }
+      if (onTap) {
+        c.eventMode = 'static'; c.cursor = 'grab';
+        c.on('pointerdown', e => { this.hitSprite = true; if (e.button === 0 && this.walkers.has(id)) this.carry = { id, sx: e.global.x, sy: e.global.y, moved: false, x: 0, y: 0 }; });
+        c.on('pointertap', e => { e.stopPropagation(); if (!this.carryDone) onTap(); this.carryDone = false; });
+        c.on('rightclick', e => { e.stopPropagation(); this.onShout(id); this.shake(4); });
+      }
       this.sprites.set(id, c); this.dyn.addChild(c);
     }
     return c;
@@ -251,6 +267,8 @@ export class LabelView {
       const pose: Pose = moving ? (Math.floor(now / 160) % 2 ? 'walk1' : 'walk2') : cheering ? (Math.floor(now / 400) % 2 ? 'cheer' : 'stand') : sitting ? 'sit' : 'stand';
       const c = this.sprite(id, () => this.onPick('member', id)); const body = c.getChildByLabel('body') as Sprite;
       body.texture = this.tex(id, m.look, pose, face); body.rotation = asleep ? -Math.PI / 2 : 0; body.y = asleep ? -4 : 0;
+      const carried = this.carry?.moved && this.carry.id === id;
+      if (carried) { body.texture = this.tex(id, m.look, Math.floor(now / 120) % 2 ? 'cheer' : 'stand', 'sad'); body.rotation = Math.sin(now / 90) * 0.25; body.y = 0; const q = iso(this.carry!.x, this.carry!.y); c.position.set(q.x, q.y - 34); c.zIndex = 1e6; this.overhead(c, m, a.colour, false); return; }
       const p = iso(w.x, w.y), bob = !moving && /Rehears/.test(m.doing) ? Math.abs(Math.sin(now / 140 + w.x * 3)) * 8 : 0;
       c.position.set(p.x, p.y - bob); c.zIndex = p.y;
       this.overhead(c, m, a.colour, asleep);
@@ -310,4 +328,19 @@ export class LabelView {
     for (let i = 0; i < 3; i++) if (p.x >= HOUSE_X(i) && p.x < HOUSE_X(i) + HOUSE_W && p.y >= HOUSE_Y && p.y < HOUSE_Y + HOUSE_D) { this.onPick('house', String(i)); return; }
   }
   walkerPos(id: string) { return this.walkers.get(id); }
+  /** Which sim spot is under a map point, for dropping people with the hand. */
+  spotAt(x: number, y: number): SpotHit | null {
+    if (x >= 12 && x < 16.5 && y >= 9 && y < 13.5) return { spot: 'label:gate', house: null, region: 'label' };
+    const room = this.g?.rooms.find(r => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
+    if (room) return { spot: `label:${room.type}`, house: null, region: 'label' };
+    for (let i = 0; i < 3; i++) {
+      const rx = x - HOUSE_X(i), ry = y - HOUSE_Y; if (rx < 0 || rx >= HOUSE_W || ry < 0 || ry >= HOUSE_D) continue;
+      const spot = ry >= 8 ? 'home:garden' : ry >= 4 ? (rx < 5 ? 'home:bed' : 'home:bathroom') : rx < 5 ? 'home:sofa' : rx < 6 ? 'home:phone' : 'home:kitchen';
+      return { spot, house: i, region: `h${i}` };
+    }
+    return null;
+  }
+  shake(px = 6) { const el = this.app.canvas.parentElement!; el.animate([{ transform: 'translate(0,0)' }, { transform: `translate(${px}px,${-px / 2}px)` }, { transform: `translate(${-px}px,${px / 2}px)` }, { transform: 'translate(0,0)' }], { duration: 260 }); }
 }
+
+export interface SpotHit { spot: string; house: number | null; region: string }

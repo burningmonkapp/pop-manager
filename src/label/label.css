@@ -32,3 +32,22 @@
 .story { font-size: 12px; color: var(--dim); margin: 0; padding-left: 16px; }
 .row .bar { width: 80px; flex: none; }
 .mini .row .bar { width: 70px; }
+#season { padding: 8px 10px; border-bottom: 1px solid var(--line); background: #1d1538; font-size: 12.5px; }
+#season .sh { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+#season .stars { color: var(--gold); letter-spacing: 2px; font-size: 15px; }
+#season .goal { display: flex; justify-content: space-between; gap: 8px; color: var(--dim); }
+#season .goal.met { color: #5bff9b; } #season .goal b { font-weight: 600; }
+#crisis { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 3; width: min(560px, 92%); background: #2b0f1c; border: 2px solid #ff4d6d; border-radius: 10px; padding: 10px 14px; box-shadow: 0 6px 30px #000a; }
+#crisis[hidden] { display: none; }
+#crisis h4 { margin: 0 0 4px; color: #ff8fa3; display: flex; justify-content: space-between; } #crisis .clock { font-variant-numeric: tabular-nums; color: var(--gold); }
+#crisis p { margin: 0 0 8px; font-size: 13px; } #crisis .row { margin: 0; }
+#crisis.urgent { animation: pulse .6s infinite alternate; } @keyframes pulse { to { box-shadow: 0 0 24px #ff4d6d; } }
+#confetti { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
+.cd { font-size: 15px; } .cd tr { opacity: 0; animation: in .35s forwards; } .cd td { padding: 4px 6px; } .cd tr.me td { color: var(--gold); font-weight: 700; } .cd .mv { width: 26px; text-align: center; }
+.up { color: #5bff9b; } .down { color: #ff6b8b; } .new { color: var(--gold); font-size: 11px; }
+.paper { width: 100%; border-radius: 3px; box-shadow: 0 4px 20px #000a; }
+.bigstars { font-size: 48px; text-align: center; letter-spacing: 8px; color: var(--gold); }
+.bigstars span { display: inline-block; opacity: 0; animation: pop .5s forwards; } @keyframes pop { 0% { opacity: 0; transform: scale(2.4); } 100% { opacity: 1; transform: scale(1); } }
+.artimg { width: 100%; max-width: 300px; border-radius: 6px; display: block; margin: 6px 0; }
+.hof { display: flex; flex-wrap: wrap; gap: 8px; }
+#stats { font-size: 13px; gap: 10px; flex-wrap: wrap; } #stats span { white-space: nowrap; }

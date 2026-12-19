@@ -8,6 +8,10 @@ Slice 0.6:
 - /label/ : year one, The Label. Up to three acts, each in its own house on Elm Terrace; schedule, needs, wants and moodlets, roles and the public self (Perfect Blue), tension and going solo, contracts, brands with negotiation and a public rate card, match days, singles and album charts, rivals, the Christmas number one, songwriting desk with Lyria demos, albums with generated sleeves.
 - /041/ : the recovered slice 0.4.1 build, unchanged apart from pointing its desk at the Lyria functions.
 
+Slice 0.7 adds the feel layer: four seasons a year with three goals and stars each (stars carry over as reputation), a Sunday chart countdown, a Monday tabloid front page, timed crises, drag-and-drop people and a right-click shout, Ron's first-time hints, confetti and screen shake, the persona's social media, and a hall of fame on the title page.
+
+The art department (Gemini image models, same GEMINI_API_KEY) paints portraits, single covers, album sleeves and tabloid photos, using each character's pixel sprite as a reference. Optional settings: ART_MODEL (default gemini-3.1-flash-lite-image, with fallbacks), ART_DAILY_PER_PLAYER (15), ART_DAILY_SITE (150).
+
 People are drawn as procedural pixel sprites (src/shared/sprites.ts); no image files.
 
     npm install

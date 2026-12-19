@@ -30,7 +30,7 @@ function play(style: 'idle' | 'decent' | 'greedy', seed: number) {
   const s = yearSummary(g), ms = Object.values(g.members);
   return { style, seed, money: s.money, income: s.labelIncome, memberShare: (s.memberShare * 100).toFixed(1) + '%', no1s: s.no1s, xmas: s.christmas?.owner ?? '-', albums: s.albums.length,
     albumSales: s.albums.reduce((t, a) => t + a.sales, 0), acts: Object.keys(g.acts).length, members: ms.length, breakdowns: s.breakdowns, resent: Math.round(s.avgResentment), reunite: s.wouldReunite.length,
-    solo: g.rivals.filter(r => r.id.startsWith('solo')).length, split: Math.round(ms.reduce((t, m) => t + m.split, 0) / Math.max(1, ms.length)), ms: Date.now() - t0 };
+    stars: g.season.results.map(x => x.stars).join(''), crises: g.log.filter(l => l.includes('Too late')).length, solo: g.rivals.filter(r => r.id.startsWith('solo')).length, split: Math.round(ms.reduce((t, m) => t + m.split, 0) / Math.max(1, ms.length)), ms: Date.now() - t0 };
 }
 const rows = []; for (const st of ['idle', 'decent', 'greedy'] as const) for (const seed of [11, 22, 33]) rows.push(play(st, seed));
 console.table(rows);

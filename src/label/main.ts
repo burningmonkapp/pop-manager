@@ -4,8 +4,11 @@ import {
   buildRoom, sellRoom, buyHouseItem, setSchedule, setRole, setLead, renameAct, sign, startRecording, sendToCamp, writeOwnSong,
   songScore, releaseSingle, albumScore, makeAlbum, releaseAlbum, signBrand, declineBrand, counterBrand, toggleDemand, care, hand,
   bookingBlock, book, matchLabel, liveMatch, defaultPrep, startShow, midShowChoice, finishShow, resolve, royaltyPct, yearSummary,
+  migrate, chooseCrisis, shout, absHour,
   type Label, type Member, type Act, type Song, type Prep, type Carry,
 } from './sim';
+import { SEASON_NAMES, goalStatus, seasonWeeks } from './seasons';
+import { ART_STYLES, type ArtRequest, type ArtStyle } from '../shared/art';
 import {
   ROOMS, HOUSE_ITEMS, ROLES, TRAITS, NEEDS, NEED_NAME, ATTRS, ATTR_NAME, ACTIVITIES, ACTIVITY_NAME, ACTIVITY_HINT, BLOCKS, DAYS, VENUES, CONTRACTS, CARE,
   type RoomType, type HouseItem, type Role, type Activity, type VenueKey, type ContractKind, type CareKind,
@@ -21,17 +24,25 @@ const esc = (s: string) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 const player = (() => { try { let p = localStorage.getItem('pop-player'); if (!p) { p = crypto.randomUUID().replace(/-/g, '').slice(0, 16); localStorage.setItem('pop-player', p); } return p; } catch { return 'anon'; } })();
 
-function load(): Label | null { try { const s = localStorage.getItem(SAVE); const x = s && JSON.parse(s); return x?.version === 6 ? x : null; } catch { return null; } }
+function load(): Label | null { try { const s = localStorage.getItem(SAVE); const x = s && JSON.parse(s); return x?.version === 6 ? migrate(x) : null; } catch { return null; } }
 function save() { try { localStorage.setItem(SAVE, JSON.stringify(g)); } catch { /* storage full */ } }
 function start(): Label {
   let carry: Carry | null = null; try { const c = localStorage.getItem(CARRY); carry = c ? JSON.parse(c) : null; } catch { /* none */ }
   const existing = load();
   if (carry && new URLSearchParams(location.search).has('carry')) {
     if (!existing || confirm(`Start a new label year with ${carry.name}, your church hall band? Your current label save will be replaced.`)) {
-      try { localStorage.removeItem(CARRY); } catch { /* */ } history.replaceState(null, '', location.pathname); return newLabel(undefined, carry);
+      try { localStorage.removeItem(CARRY); } catch { /* */ } history.replaceState(null, '', location.pathname); return withRep(newLabel(undefined, carry));
     }
   }
-  return existing ?? newLabel();
+  return existing ?? withRep(newLabel());
+}
+interface Meta { years: { when: string; stars: number; seasons: number[]; no1s: number; xmas: boolean; money: number; albums: { title: string; act: string; sleeve: string }[] }[] }
+function loadMeta(): Meta { try { return JSON.parse(localStorage.getItem('pop-meta') ?? '') as Meta; } catch { return { years: [] }; } }
+/** Reputation from past years: every star you ever earned makes the next start a little easier. */
+function withRep(x: Label): Label {
+  const stars = loadMeta().years.reduce((t, y) => t + y.stars, 0);
+  if (stars) { const bonus = Math.min(120000, stars * 4000); x.money += bonus; x.ledger.push({ week: 1, label: `Reputation from past years (${stars} stars)`, amount: bonus, payee: 'label' }); x.artCredits += Math.min(6, Math.floor(stars / 4)); }
+  return x;
 }
 let g = start();
 let speed = 1, tab = 'people', selected: string | null = Object.keys(g.members)[0] ?? null, panelSig = '', acc = 0, lastWeek = g.week, lastInbox = g.inbox.length, modalOpen = false;
@@ -40,6 +51,14 @@ let pauseEv = true, selectedAct = Object.keys(g.acts)[0], deskFor: { actId: stri
 const view = new LabelView();
 await view.init($('#stage'));
 view.onPick = (kind, id) => { unlock(); sfx.click(); if (kind === 'member') { selected = id; view.selected = id; setTab('person'); const m = g.members[id]; if (m) view.say(id, `“${m.thought}”`); } if (kind === 'room') { pickedRoom = id; setTab('build'); } if (kind === 'house') { const a = Object.values(g.acts).find(x => x.house === Number(id)); if (a) { selectedAct = a.id; setTab('build'); } } };
+view.onDrop = (id, spot, house) => {
+  const m = g.members[id]; unlock();
+  if (!m || !spot) { flash('Put them down somewhere useful: a room at the label, the gate, or their own house.'); return; }
+  const a = m.actId ? g.acts[m.actId] : null;
+  if (spot.startsWith('home:') && a && house !== a.house) { flash(`That's not ${first(m)}'s house.`); sfx.bad(); return; }
+  hand(g, id, spot); sfx.click(); view.say(id, ['"Put me down!"', '"Wheee"', '"Oi!"', '"Where am I?"', '"OK…"'][Math.floor(Math.random() * 5)]); save(); dirty();
+};
+view.onShout = id => { const t = shout(g, id); if (t) { sfx.bad(); view.say(id, t); save(); dirty(); } };
 view.onBuild = (t, x, y) => { const e = buildRoom(g, t, x, y); if (e) { sfx.bad(); flash(e); } else { sfx.build(); view.buildType = null; } dirty(); };
 let pickedRoom: string | null = null;
 
@@ -77,7 +96,7 @@ function frame(now: number) {
     let n = 0; while (acc >= 1 && n < 30) { acc -= 1; n++; if (advance()) break; }
   }
   view.render(g, now, dt, Math.max(0.4, hps));
-  stats(); cams();
+  stats(); cams(); seasonStrip(); crisisBanner();
   if (now % 400 < 20 || panelSig === '') renderPanel();
   requestAnimationFrame(frame);
 }
@@ -87,19 +106,30 @@ function advance(): boolean {
   for (const l of lines) { flash(l); if (/NUMBER ONE/.test(l)) sfx.cheer(); if (/collapsed|left the|solo/.test(l)) sfx.bad(); }
   if (g.hour % 6 === 0) save();
   dirty();
+  if (g.crisis && g.crisis.id !== lastCrisis) { lastCrisis = g.crisis.id; sfx.tannoy(); setTimeout(() => sfx.phone(), 700); if (speed > 1) setSpeed(1); }
+  if (g.lastCrisisResult && !g.crisis && lastCrisisShown !== g.lastCrisisResult) { lastCrisisShown = g.lastCrisisResult; flash(g.lastCrisisResult, 'Tannoy'); }
+  hints();
   const live = liveMatch(g); if (live) { sfx.tannoy(); showMatch(live.id); return true; }
   if (g.inbox.length !== lastInbox) {
     const fresh = g.inbox.filter(i => !i.resolved).slice(0, g.inbox.length - lastInbox); lastInbox = g.inbox.length;
     if (fresh.length) { sfx.phone(); if (pauseEv) { showInbox(fresh[0].id); return true; } }
   }
-  if (g.week !== lastWeek) { lastWeek = g.week; if (pauseEv && g.lastReport) { weekReport(); return true; } }
-  if (g.yearOver) { save(); endYear(); return true; }
+  if (g.week !== lastWeek || (g.yearOver && lastWeek !== 53)) {
+    lastWeek = g.yearOver ? 53 : g.week;
+    const ended = g.season.results[g.season.results.length - 1], newSeason = ended && ended.n === (g.yearOver ? 4 : g.season.n - 1) && shownSeason !== ended.n;
+    if (pauseEv && g.chart.length) queue(() => countdown());
+    if (pauseEv && g.tabloid) queue(() => tabloid());
+    if (newSeason) { shownSeason = ended.n; queue(() => seasonEnd(ended.n)); }
+    if (pauseEv && g.lastReport) queue(() => weekReport());
+    if (!g.yearOver) { nextModal(); return true; }
+  }
+  if (g.yearOver) { save(); queue(() => endYear()); nextModal(); return true; }
   return false;
 }
 function skipToMorning() { let n = 0; do { n++; if (advance()) break; } while (!(g.hour % 24 === 8) && n < 30); }
 function stats() {
   const unread = g.inbox.filter(i => !i.resolved).length; const ib = document.getElementById('ibadge'); if (ib) ib.textContent = unread ? String(unread) : '';
-  const html = `<span>Week <b>${g.week}</b>/52</span><span>${clockText(g)}</span><span><b>${money(g.money)}</b></span><span title="Attention: care actions left this week">Attention ${'●'.repeat(g.careTokens)}${'○'.repeat(Math.max(0, 3 - g.careTokens))}</span><span title="Demo credits for the Lyria studio">Demos <b>${g.demoCredits}</b></span>`;
+  const html = `<span>Week <b>${g.week}</b>/52</span><span>${clockText(g)}</span><span><b>${money(g.money)}</b></span><span title="Attention: care actions left this week">Attention ${'●'.repeat(g.careTokens)}${'○'.repeat(Math.max(0, 3 - g.careTokens))}</span><span title="Demo credits for the Lyria studio">Demos <b>${g.demoCredits}</b></span><span title="Art credits for the art department">Art <b>${g.artCredits}</b></span>${g.week >= 40 ? `<span title="The Christmas number one race">Xmas race: <b>${(() => { const i = g.chart.findIndex(c => c.owner === 'player'); return i < 0 ? 'not in it' : '#' + (i + 1); })()}</b></span>` : ''}`;
   const el = $('#stats'); if (el.innerHTML !== html) el.innerHTML = html;
 }
 
@@ -142,7 +172,8 @@ const TABS_RENDER: Record<string, () => string> = {
       s += `<div class="row small">Tension ${bar(a.tension, '#ff4d6d', 'Group tension')} Authenticity ${bar(a.authenticity, '#5bff9b', 'Authenticity')}</div>`;
       s += `<div class="row small">Lead <select data-act="lead" data-act-id="${a.id}"><option value="">No lead (shared vocals)</option>${membersOf(g, a).map(m => `<option value="${m.id}" ${a.leadId === m.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select> <button data-act="rename" data-act-id="${a.id}">Rename</button></div>`;
       for (const m of membersOf(g, a)) {
-        s += `<div class="mini ${m.id === selected ? 'sel' : ''}" data-act="select" data-id="${m.id}">${portrait(m)}<div><b>${esc(m.name)}</b> <span class="small">${ROLES[m.role].name}${m.want ? ' · <span style="color:#ffe38a">' + esc(m.want.text) + '</span>' : ''}</span>
+        const slip = m.split > 60 && Math.random() < 0.12;
+        s += `<div class="mini ${m.id === selected ? 'sel' : ''}" data-act="select" data-id="${m.id}">${slip ? portrait(m, 'happy') : portrait(m)}<div><b>${slip ? esc(ROLES[m.role].name) : esc(m.name)}</b> <span class="small">${ROLES[m.role].name}${m.want ? ' · <span style="color:#ffe38a">' + esc(m.want.text) + '</span>' : ''}</span>
           <div class="small">${esc(m.doing)}</div><div class="row small" style="margin:0">Mood ${bar(mood(m), '#5bff9b')} Stress ${bar(m.stress, '#ff4d6d')}</div></div></div>`;
       }
     }
@@ -165,6 +196,7 @@ const TABS_RENDER: Record<string, () => string> = {
     if (a) s += `<h3>People</h3><table>${membersOf(g, a).filter(o => o.id !== m.id).map(o => { const v = rel(a, m.id, o.id); return `<tr><td>${esc(o.name)}</td><td class="n">${relWord(v)} (${Math.round(v)})</td></tr>`; }).join('')}${m.romanceWith && g.members[m.romanceWith] ? `<tr><td colspan=2 class="cond">Secretly seeing ${esc(g.members[m.romanceWith].name)}</td></tr>` : ''}</table>`;
     s += `<h3>Your attention (${g.careTokens} left this week)</h3><div class="row">${(Object.keys(CARE) as CareKind[]).map(k => `<button data-act="care" data-k="${k}" data-id="${m.id}" title="${esc(CARE[k])}" ${g.careTokens < 1 || m.caredThisWeek.includes(k) ? 'disabled' : ''}>${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>`;
     s += `<div class="row small">Hand of god, 3 hours: ${['label:gate', 'label:dance', 'label:vocal', 'home:bed'].map(sp => `<button data-act="hand" data-k="${sp}" data-id="${m.id}">${({ 'label:gate': 'To the fans', 'label:dance': 'Dance studio', 'label:vocal': 'Vocal booth', 'home:bed': 'Send to bed' } as Record<string, string>)[sp]}</button>`).join('')}</div>`;
+    s += artBlock(`portrait:${m.id}`, 'Publicity portrait', 'Commission a portrait');
     s += `<h3>Story so far</h3><ul class="story">${m.story.map(x => `<li>${esc(x)}</li>`).join('') || '<li>Just arrived.</li>'}</ul>`;
     return s;
   },
@@ -194,13 +226,13 @@ const TABS_RENDER: Record<string, () => string> = {
       for (const id of rec) {
         const sg = g.songs[id], out = g.releases.find(x => x.songId === id), peak = g.chartHistory.reduce((p, h) => { const i = h.top.findIndex(x => x.songId === id); return i >= 0 ? Math.min(p, i + 1) : p; }, 99);
         const onAlbum = Object.values(g.albums).find(al => al.songIds.includes(id));
-        s += `<div class="mem">${songLine(sg)}<div class="row">${out ? `<span class="small">Single out week ${out.week}${peak < 99 ? `, peaked at #${peak}` : ''}</span>` : `<button data-act="release" data-act-id="${a.id}" data-id="${id}">Release as a single</button>`}${onAlbum ? ` <span class="small">On "${esc(onAlbum.title)}"</span>` : ''}</div><div class="row">${demoBits(sg)}</div></div>`;
+        s += `<div class="mem">${songLine(sg)}${out ? artBlock(`cover:${id}`, 'Single cover', 'Commission a cover') : ''}<div class="row">${out ? `<span class="small">Single out week ${out.week}${peak < 99 ? `, peaked at #${peak}` : ''}</span>` : `<button data-act="release" data-act-id="${a.id}" data-id="${id}">Release as a single</button>`}${onAlbum ? ` <span class="small">On "${esc(onAlbum.title)}"</span>` : ''}</div><div class="row">${demoBits(sg)}</div></div>`;
       }
     }
     return s;
   },
   albums() {
-    let s = `<p class="hint">An album takes six to twelve recorded songs. Its sleeve is drawn from the band as they are now, and any brand deal that bought a place on the sleeve gets one. Released albums sell for twenty weeks and have their own chart.</p>`;
+    let s = `<div class="row small">Art department style <select data-act="artstyle">${(Object.keys(ART_STYLES) as ArtStyle[]).map(k => `<option value="${k}" ${g.artStyle === k ? 'selected' : ''}>${k === 'anime' ? '90s anime cel' : '90s pop magazine photo'}</option>`).join('')}</select> · ${g.artCredits} art credit${g.artCredits === 1 ? '' : 's'}</div><p class="hint">An album takes six to twelve recorded songs. Its sleeve is drawn from the band as they are now, and any brand deal that bought a place on the sleeve gets one. Released albums sell for twenty weeks and have their own chart.</p>`;
     for (const a of Object.values(g.acts)) {
       s += `<div class="act-h"><b style="color:${hex(a.colour)}">${esc(a.name)}</b><span class="small">${a.recordedIds.length} recorded songs</span></div>`;
       for (const al of Object.values(g.albums).filter(x => x.actId === a.id && x.owner === 'player')) {
@@ -208,6 +240,7 @@ const TABS_RENDER: Record<string, () => string> = {
         s += `<div class="offer"><b>${esc(al.title)}</b> <span class="small">${al.week === null ? 'Not released' : `Out week ${al.week} · ${al.sales.toLocaleString('en-GB')} sold`}</span><canvas class="sleeve" data-sleeve="${al.id}" width="300" height="300"></canvas>
           <div class="row"><button data-act="sleeve-dl" data-id="${al.id}">Download sleeve</button> <button data-act="play-album" data-id="${al.id}" ${playable ? '' : 'disabled'}>▶ Play the album (${playable}/${al.songIds.length} demos)</button> ${al.week === null ? `<button class="on" data-act="album-release" data-id="${al.id}">Release (£8,000 pressing and marketing)</button>` : ''}</div>
           ${al.songIds.map((id, i) => { const sg = g.songs[id]; return `<div class="track"><span class="small">${i + 1}</span><span>${esc(sg.title)} <span class="small">${esc(sg.genre)} · by ${esc(sg.writtenBy)}${(sg as Song & { ghost?: boolean }).ghost ? ' · additional vocals: uncredited' : ''}</span></span><span>${sg.demo?.status === 'done' ? '♪' : sg.demo ? '…' : `<button data-act="demo" data-id="${id}" ${g.demoCredits < 1 ? 'disabled' : ''}>Demo</button>`}</span></div>`; }).join('')}
+          ${artBlock(`sleeve:${al.id}`, 'Painted sleeve', 'Have the art department paint the sleeve')}
           ${al.week === null ? `<div class="small">Projected: ${Object.entries(albumScore(g, a, al.songIds)).map(([k, v]) => `${k} ${v >= 0 ? '+' : ''}${v}`).join(' · ')}</div>` : ''}</div>`;
       }
       if (a.recordedIds.length >= 6) {
@@ -293,6 +326,8 @@ panel.addEventListener('click', e => {
   sfx.click(); let err: string | null = null;
   switch (act) {
     case 'select': selected = id; view.selected = id; setTab('person'); return;
+    case 'art': commission(k); return;
+    case 'art-reset': delete g.art[k]; break;
     case 'rename': { const n = prompt('New name for the act', g.acts[actId].name); if (n) renameAct(g, actId, n); break; }
     case 'care': err = care(g, id, k as CareKind); if (!err) view.say(id, k === 'scold' ? '“Fine.”' : k === 'praise' ? '“Really? Thanks.”' : k === 'treat' ? '“Chips!”' : '“…Can I tell you something?”'); break;
     case 'hand': hand(g, id, k); break;
@@ -329,6 +364,7 @@ panel.addEventListener('change', e => {
   if (act === 'demand') negotiateMsg[el.dataset.id!] = toggleDemand(g, el.dataset.id!, Number(el.dataset.i));
   if ((el as HTMLInputElement).dataset.alpick) { const a = (el as HTMLInputElement).dataset.alpick!; albumDraft[a] = [...panel.querySelectorAll<HTMLInputElement>(`[data-alpick="${a}"]:checked`)].map(x => x.value); }
   if (el.id === 'signTo') selectedAct = el.value;
+  if (act === 'artstyle') g.artStyle = el.value as ArtStyle;
   save(); dirty(); renderPanel();
 });
 
@@ -380,17 +416,20 @@ async function poll(songId: string) {
   save(); dirty(); if (!['done', 'failed', 'missing'].includes(sg.demo.status)) setTimeout(() => poll(songId), 6000);
 }
 for (const sg of Object.values(g.songs)) if (sg.demo?.id) poll(sg.id);
-let radioTrack = Object.values(g.songs).reverse().find(s => s.demo?.status === 'done')?.demo?.id ?? '', queue: string[] = [];
+let radioTrack = Object.values(g.songs).reverse().find(s => s.demo?.status === 'done')?.demo?.id ?? '', playQueue: string[] = [];
 function playRadio() { const a = $('#radio') as HTMLAudioElement; if (!radioTrack) return; a.src = `/api/song/audio?id=${radioTrack}`; a.volume = 0.6; a.play().catch(() => {}); }
 function playAlbum(albumId: string) {
-  const al = g.albums[albumId]; queue = al.songIds.map(id => g.songs[id]?.demo).filter(d => d?.status === 'done').map(d => d!.id);
-  const a = $('#radio') as HTMLAudioElement; const next = () => { const id = queue.shift(); if (!id) { a.onended = null; return; } a.src = `/api/song/audio?id=${id}`; a.play().catch(() => {}); };
+  const al = g.albums[albumId]; playQueue = al.songIds.map(id => g.songs[id]?.demo).filter(d => d?.status === 'done').map(d => d!.id);
+  const a = $('#radio') as HTMLAudioElement; const next = () => { const id = playQueue.shift(); if (!id) { a.onended = null; return; } a.src = `/api/song/audio?id=${id}`; a.play().catch(() => {}); };
   a.onended = next; next(); flash(`Playing "${al.title}".`);
 }
 
 // ----- modals -----
 function modal(html: string) { modalOpen = true; $('#modalCard').innerHTML = html; $('#modal').hidden = false; }
-function closeModal() { modalOpen = false; $('#modal').hidden = true; dirty(); }
+function closeModal() { modalOpen = false; $('#modal').hidden = true; dirty(); nextModal(); }
+const modalQueue: (() => void)[] = [];
+function queue(f: () => void) { modalQueue.push(f); }
+function nextModal() { if (modalOpen) return; const f = modalQueue.shift(); if (f) f(); }
 function showInbox(id: string) {
   const i = g.inbox.find(q => q.id === id); if (!i) return;
   modal(`<h2>${esc(i.title)}</h2><p>${esc(i.body)}</p><div class="row">${i.choices.map((c, k) => `<button data-ch="${k}">${esc(c.label)}</button>`).join('')}<button data-ch="later" class="small">Decide later</button></div>`);
@@ -439,13 +478,158 @@ function endYear() {
   const s = yearSummary(g);
   modal(`<h2>Week 52: the documentary</h2><p>Bank ${money(s.money)}. The label took ${money(s.labelIncome)} this year and paid the members ${money(s.memberPaid)}: ${Math.round(s.memberShare * 100)}p in every pound.</p>
     <p>${s.no1s} number one single${s.no1s === 1 ? '' : 's'}. ${s.albums.length} album${s.albums.length === 1 ? '' : 's'}${s.albums.length ? `, ${s.albums.reduce((t, a) => t + a.sales, 0).toLocaleString('en-GB')} copies sold` : ''}. Christmas number one: ${s.christmas ? esc(`"${s.christmas.title}" by ${s.christmas.act}`) : 'nobody'}. Brand money: ${money(s.brandTotal)}. ${s.breakdowns} breakdown${s.breakdowns === 1 ? '' : 's'}.</p>
+    <div class="bigstars">${g.season.results.map((x, i) => `<span style="animation-delay:${i * 0.3}s">${'★'.repeat(x.stars)}${'☆'.repeat(3 - x.stars)}</span>`).join(' ')}</div>
+    <p class="small" style="text-align:center">Your stars carry over: every star makes next year's start bigger.</p>
     <p><b>Ten years later, a TV company asks everyone back for a reunion.</b></p>
     ${s.wouldReunite.map(m => `<div class="mini">${portrait(m, 'happy')}<div><b>${esc(m.name)}</b> says yes. <span class="small">“${m.story[0] ? esc(m.story[0].replace(/^Wk \d+: /, '')) : 'Good times.'} I'd do it again.”</span></div></div>`).join('')}
     ${s.wouldNot.map(m => `<div class="mini">${portrait(m, 'angry')}<div><b>${esc(m.name)}</b> says no. <span class="small">“Ask them about ${esc(m.story[0] ? m.story[0].replace(/^Wk \d+: /, '').toLowerCase() : 'the contract')}.”</span></div></div>`).join('')}
     <p><button class="on" id="again">Start a new year</button> <a href="/">Back to the title</a></p>`);
-  $('#again').onclick = () => { g = newLabel(); lastInbox = g.inbox.length; lastWeek = 1; save(); closeModal(); };
+  try {
+    const meta = loadMeta(), stars = g.season.results.reduce((t, x) => t + x.stars, 0);
+    if (!meta.years.some(y => y.when === `${g.seed}`)) {
+      meta.years.push({ when: `${g.seed}`, stars, seasons: g.season.results.map(x => x.stars), no1s: s.no1s, xmas: s.christmas?.owner === 'player', money: s.money, albums: s.albums.map(al => ({ title: al.title, act: al.actName, sleeve: drawSleeve(g, al, 160).toDataURL('image/jpeg', 0.8) })) });
+      localStorage.setItem('pop-meta', JSON.stringify(meta));
+    }
+  } catch { /* storage full */ }
+  $('#again').onclick = () => { g = withRep(newLabel()); lastInbox = g.inbox.length; lastWeek = 1; shownSeason = 0; save(); closeModal(); };
 }
 
 setSpeed(1); requestAnimationFrame(frame);
 if (g.yearOver) endYear(); else { const live = liveMatch(g); if (live) showMatch(live.id); else { const first0 = g.inbox.find(i => !i.resolved); if (first0 && g.week === 1 && g.hour < 10) showInbox(first0.id); } }
 void avgAttr; void MOODS;
+
+// ===================== the feel layer =====================
+let lastCrisis = '', lastCrisisShown = '', shownSeason = g.season.results.length ? g.season.results[g.season.results.length - 1].n : 0;
+
+function seasonStrip() {
+  const n = g.season.n, [w0, w1] = seasonWeeks(n), done = g.season.results.find(x => x.n === n);
+  const goals = done ? done.goals.map((x, i) => [x, done.met[i], done.met[i] ? 'done' : 'missed'] as const) : g.season.goals.map(x => { const [ok, st] = goalStatus(g, x); return [x, ok, st] as const; });
+  const live = goals.filter(x => x[1]).length;
+  const html = `<div class="sh"><b>${SEASON_NAMES[n - 1]}</b><span class="small">week ${Math.min(g.week, w1) - w0 + 1} of 13</span><span class="stars">${'★'.repeat(live)}${'☆'.repeat(3 - live)}</span></div>` +
+    goals.map(([x, ok, st]) => `<div class="goal ${ok ? 'met' : ''}"><b>${ok ? '✓' : '○'} ${esc(x.text)}</b><span>${esc(st)}</span></div>`).join('');
+  const el = $('#season'); if (el.innerHTML !== html) el.innerHTML = html;
+}
+function crisisBanner() {
+  const el = $('#crisis'), c = g.crisis;
+  if (!c) { if (!el.hidden) el.hidden = true; return; }
+  const left = c.deadline - absHour(g) - (acc % 1);
+  const mins = Math.max(0, Math.round(left * 60)), clock = `${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, '0')}m`;
+  const sig = c.id + clock;
+  if (el.dataset.sig === sig) return; el.dataset.sig = sig; el.hidden = false; el.classList.toggle('urgent', left < 1);
+  el.innerHTML = `<h4><span>⚠ ${esc(c.title)}</span><span class="clock">${clock}</span></h4><p>${esc(c.body)}</p><div class="row">${c.options.map(o => `<button data-crisis="${o.effect}" ${o.cost && g.money < o.cost ? 'disabled' : ''}>${esc(o.label)}</button>`).join('')}</div>`;
+  el.querySelectorAll<HTMLButtonElement>('[data-crisis]').forEach(b => b.onclick = () => { unlock(); const t = chooseCrisis(g, b.dataset.crisis!); lastCrisisShown = t; flash(t, 'Tannoy'); sfx.click(); save(); dirty(); crisisBanner(); });
+}
+
+// The Sunday chart countdown, ten to one.
+function countdown() {
+  const rows = g.chart.slice(0, 10), prev = g.prevChart;
+  const mine = rows.findIndex(c => c.owner === 'player');
+  modal(`<h2>The chart, week ${g.yearOver ? 52 : g.week - 1}</h2><p class="small">Counting down from ten…</p><table class="cd" style="width:100%">${[...rows].map((c, i) => ({ c, i })).reverse().map(({ c, i }, k) => {
+    const was = prev.indexOf(c.songId), mv = was < 0 ? '<span class="new">NEW</span>' : was > i ? `<span class="up">▲${was - i}</span>` : was < i ? `<span class="down">▼${i - was}</span>` : '<span class="small">=</span>';
+    return `<tr class="${c.owner === 'player' ? 'me' : ''}" style="animation-delay:${0.25 + k * 0.55}s"><td>${i + 1}</td><td class="mv">${mv}</td><td>${esc(c.title)}</td><td class="small">${esc(c.act)}</td></tr>`;
+  }).join('')}</table><p id="cd-end" class="small" style="opacity:0;animation:in .4s forwards;animation-delay:${0.4 + rows.length * 0.55}s">${mine < 0 ? 'None of yours in the top ten.' : mine === 0 ? 'NUMBER ONE.' : `Your best: number ${mine + 1}.`}</p><p><button class="on" id="cd-ok">Carry on</button></p>`);
+  for (let k = 0; k < rows.length; k++) setTimeout(() => { const c = rows[rows.length - 1 - k]; if (c.owner === 'player') sfx.coin(); else sfx.click(); }, 250 + k * 550);
+  setTimeout(() => { if (mine === 0) { sfx.cheer(); confetti(); view.shake(8); } else if (mine >= 0 && mine < 3) sfx.cheer(); }, 400 + rows.length * 550);
+  $('#cd-ok').onclick = closeModal;
+}
+
+// The Monday paper.
+function drawPaper(t: NonNullable<Label['tabloid']>, img?: HTMLImageElement): HTMLCanvasElement {
+  const c = document.createElement('canvas'); c.width = 620; c.height = 430; const x = c.getContext('2d')!;
+  x.fillStyle = '#f3efe4'; x.fillRect(0, 0, 620, 430);
+  x.fillStyle = '#d62828'; x.fillRect(0, 0, 620, 70); x.fillStyle = '#fff'; x.font = '900 46px Impact, "Arial Black", sans-serif'; x.textAlign = 'left'; x.fillText(t.masthead, 18, 52);
+  x.fillStyle = '#1b1430'; x.font = '12px Georgia, serif'; x.fillText(`Monday · week ${t.week + 1} · 35p`, 18, 90);
+  // photo
+  const px = 18, py = 104, pw = 270, ph = 300; x.fillStyle = '#222'; x.fillRect(px, py, pw, ph);
+  if (img) { const s = Math.max(pw / img.width, ph / img.height); x.drawImage(img, px + (pw - img.width * s) / 2, py + (ph - img.height * s) / 2, img.width * s, img.height * s); }
+  else {
+    const people = t.memberId && g.members[t.memberId] ? [g.members[t.memberId]] : t.actId && g.acts[t.actId] ? membersOf(g, g.acts[t.actId]).slice(0, 4) : [];
+    x.imageSmoothingEnabled = false; x.fillStyle = '#555'; x.fillRect(px, py, pw, ph);
+    people.forEach((m, i) => { const sc = people.length > 1 ? 6 : 10, w = 14 * sc, h = 22 * sc, cx = px + pw / 2 + (i - (people.length - 1) / 2) * (pw / Math.max(1, people.length)); x.drawImage(drawPerson(m.look, 'walk1', 'sad'), cx - w / 2, py + ph - h - 6, w, h); });
+    const d = x.getImageData(px, py, pw, ph); for (let i = 0; i < d.data.length; i += 4) { const v = (d.data[i] * 0.3 + d.data[i + 1] * 0.59 + d.data[i + 2] * 0.11) + (Math.random() - 0.5) * 26; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; } x.putImageData(d, px, py);
+  }
+  x.strokeStyle = '#1b1430'; x.lineWidth = 2; x.strokeRect(px, py, pw, ph);
+  // headline
+  x.fillStyle = '#1b1430'; x.textAlign = 'left'; let f = 54; const words = t.headline.split(' ');
+  const lines = (size: number) => { x.font = `900 ${size}px Impact, "Arial Black", sans-serif`; const out: string[] = []; let line = ''; for (const w of words) { const tr = line ? `${line} ${w}` : w; if (x.measureText(tr).width > 296 && line) { out.push(line); line = w; } else line = tr; } if (line) out.push(line); return out; };
+  let L = lines(f); while ((L.length * f * 1.02 > 230 || L.some(l => x.measureText(l).width > 300)) && f > 22) { f -= 3; L = lines(f); }
+  L.forEach((l, i) => x.fillText(l, 304, 140 + i * f * 1.02));
+  x.font = 'italic 16px Georgia, serif'; const sub = t.sub.split(' '); let line = '', y = 160 + L.length * f * 1.02;
+  for (const w of sub) { const tr = line ? `${line} ${w}` : w; if (x.measureText(tr).width > 296 && line) { x.fillText(line, 304, y); y += 20; line = w; } else line = tr; } x.fillText(line, 304, y);
+  x.font = 'bold 12px Arial, sans-serif'; x.fillStyle = '#d62828'; x.fillText('EXCLUSIVE · FULL STORY PAGES 4, 5, 6 & 7', 304, 400);
+  return c;
+}
+function tabloid() {
+  const t = g.tabloid!; const key = `tabloid:${t.week}`, job = g.art[key];
+  modal(`<h2>Monday's paper</h2><div id="paper"></div><div class="row">${job?.status === 'done' ? '' : job && !['failed', 'unavailable', 'limited'].includes(job.status) ? '<span class="small">The photographer is on it…</span>' : `<button data-paper-art ${g.artCredits < 1 ? 'disabled' : ''}>Send a photographer (1 art credit)</button>`}<button class="on" id="tb-ok">Turn the page</button></div>`);
+  const show = (img?: HTMLImageElement) => { const p = document.getElementById('paper'); if (!p) return; p.innerHTML = ''; const c = drawPaper(t, img); c.className = 'paper'; p.appendChild(c); };
+  show(); if (job?.status === 'done') { const im = new Image(); im.onload = () => show(im); im.src = `/api/art/image?id=${job.id}`; }
+  ($('#modalCard').querySelector('[data-paper-art]') as HTMLButtonElement | null)?.addEventListener('click', () => { commission(key); closeModal(); });
+  $('#tb-ok').onclick = closeModal;
+}
+function seasonEnd(n: number) {
+  const r = g.season.results.find(x => x.n === n)!;
+  modal(`<h2>${SEASON_NAMES[n - 1]} is over</h2><div class="bigstars">${[0, 1, 2].map(i => `<span style="animation-delay:${0.4 + i * 0.5}s">${i < r.stars ? '★' : '☆'}</span>`).join('')}</div>
+    ${r.goals.map((x, i) => `<div class="goal" style="color:${r.met[i] ? '#5bff9b' : '#ff6b8b'}">${r.met[i] ? '✓' : '✗'} ${esc(x.text)}</div>`).join('')}
+    <p>${r.stars ? `Ron's bonus: ${money(r.stars * 10000)}, plus ${r.stars} demo credit${r.stars === 1 ? '' : 's'} and ${r.stars} art credit${r.stars === 1 ? '' : 's'}.` : 'No bonus. Ron says nothing, which is worse.'}</p>
+    ${n < 4 && !g.yearOver ? `<p><b>${SEASON_NAMES[n]}</b>: ${g.season.goals.map(x => esc(x.text)).join(' · ')}</p>` : ''}<p><button class="on" id="se-ok">On</button></p>`);
+  for (let i = 0; i < r.stars; i++) setTimeout(() => sfx.coin(), 400 + i * 500); if (r.stars === 3) setTimeout(() => { sfx.cheer(); confetti(); }, 1900);
+  $('#se-ok').onclick = closeModal;
+}
+
+// Ron explains things the first time they matter, once per player.
+const seenHints: Set<string> = (() => { try { return new Set(JSON.parse(localStorage.getItem('pop-hints') ?? '[]')); } catch { return new Set(); } })();
+function hint(key: string, text: string) { if (seenHints.has(key)) return; seenHints.add(key); try { localStorage.setItem('pop-hints', JSON.stringify([...seenHints])); } catch { /* */ } flash(text, 'Ron (A&R)'); sfx.tannoy(); }
+function hints() {
+  const ms = Object.values(g.members);
+  if (g.week === 1 && g.hour >= 10) hint('goals', 'Three goals a season, top of the side panel. Hit them for stars and a bonus. Stars carry over to next year.');
+  if (g.week === 1 && g.hour >= 14) hint('drag', 'Grab anyone on the map and drop them in a room, at the gate or in their house. Right-click to shout at them. It works, for a while.');
+  if (g.week >= 2 && !hasRoom(g, 'dance')) hint('dance', 'No dance studio? Rehearsals in the corridor count for half. Build tab.');
+  if (ms.some(m => m.want)) hint('want', 'See a ? over someone\'s head? They want something. Give it to them and they glow for a day.');
+  if (Object.values(g.acts).some(a => a.recordedIds.length)) hint('record', 'A recorded song can go out as a single, or wait for the album. Six songs make an album.');
+  if (g.brandOffers.length) hint('brand', 'A brand wants in. Untick what your lot would hate and watch the fee fall. Or don\'t.');
+  if (g.crisis) hint('crisis', 'Crises run on the clock. Ignore one and it decides itself, badly.');
+  if (ms.some(m => m.split > 35)) hint('split', 'Watch the public self bar. The further it goes, the stranger the nights get at that house.');
+  if (g.week >= 40) hint('xmas', 'The Christmas race is on. Your best chart position is in the top bar now. Week 51 decides it.');
+}
+function confetti() {
+  const c = $('#confetti') as HTMLCanvasElement, x = c.getContext('2d')!; c.width = innerWidth; c.height = innerHeight;
+  const cols = ['#ff5fa2', '#52d6ff', '#ffd23f', '#5bff9b', '#9b5de5'], ps = Array.from({ length: 180 }, () => ({ x: Math.random() * c.width, y: -20 - Math.random() * c.height * 0.5, vx: (Math.random() - 0.5) * 3, vy: 2 + Math.random() * 4, s: 4 + Math.random() * 6, c: cols[Math.floor(Math.random() * 5)], r: Math.random() * 6 }));
+  const t0 = performance.now(); const step = (t: number) => { x.clearRect(0, 0, c.width, c.height); for (const p of ps) { p.x += p.vx; p.y += p.vy; p.r += 0.1; x.fillStyle = p.c; x.save(); x.translate(p.x, p.y); x.rotate(p.r); x.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); x.restore(); } if (t - t0 < 3500) requestAnimationFrame(step); else x.clearRect(0, 0, c.width, c.height); }; requestAnimationFrame(step);
+}
+
+// ----- the art department (Gemini image models) -----
+function artBlock(key: string, title: string, button: string) {
+  const j = g.art[key];
+  if (j?.status === 'done') return `<div><span class="small">${esc(title)}</span><img class="artimg" src="/api/art/image?id=${j.id}" alt="${esc(title)}"><a class="small" href="/api/art/image?id=${j.id}" download="${esc(title)}.png">Download</a></div>`;
+  if (j && ['failed', 'unavailable', 'limited', 'missing'].includes(j.status)) return `<div class="cond">${esc(j.reason ?? 'The art department could not do it.')} <button data-act="art-reset" data-k="${key}">Try again</button></div>`;
+  if (j) return `<div class="doing">The art department is on it (${esc(j.status)})…</div>`;
+  return `<div class="row"><button data-act="art" data-k="${key}" ${g.artCredits < 1 ? 'disabled' : ''}>🎨 ${esc(button)} (1 art credit)</button></div>`;
+}
+function refOf(m: Member) { const s = drawPerson(m.look, 'stand', 'ok'), c = document.createElement('canvas'); c.width = 112; c.height = 176; const x = c.getContext('2d')!; x.imageSmoothingEnabled = false; x.drawImage(s, 0, 0, 112, 176); return c.toDataURL('image/png').split(',')[1]; }
+const describe = (m: Member) => `${first(m)}, aged ${m.age}, "${ROLES[m.role].name.toLowerCase()}", ${m.look.style} hair${m.look.extra !== 'none' ? `, ${m.look.extra}` : ''}`;
+async function commission(key: string) {
+  if (g.artCredits < 1 || (g.art[key] && g.art[key].status !== 'failed')) return;
+  const [kind, id] = key.split(':'); let people: Member[] = [], req: ArtRequest | null = null;
+  if (kind === 'portrait' && g.members[id]) { people = [g.members[id]]; req = { kind: 'portrait', style: g.artStyle, who: people.map(describe) }; }
+  if (kind === 'cover' && g.songs[id]) { const a = g.acts[actOfSong(g.songs[id])]; if (!a) return; people = membersOf(g, a).slice(0, 5); req = { kind: 'cover', style: g.artStyle, who: people.map(describe), act: a.name, title: g.songs[id].title, mood: g.songs[id].style?.mood }; }
+  if (kind === 'sleeve' && g.albums[id]) { const al = g.albums[id], a = g.acts[al.actId]; if (!a) return; people = membersOf(g, a).slice(0, 6); req = { kind: 'sleeve', style: g.artStyle, who: people.map(describe), act: a.name, title: al.title }; }
+  if (kind === 'tabloid' && g.tabloid) { const t = g.tabloid; people = t.memberId && g.members[t.memberId] ? [g.members[t.memberId]] : t.actId && g.acts[t.actId] ? membersOf(g, g.acts[t.actId]).slice(0, 4) : []; if (!people.length) return; req = { kind: 'tabloid', style: g.artStyle, who: people.map(describe), scene: `${t.headline.toLowerCase()}: ${t.sub}` }; }
+  if (!req) return;
+  g.art[key] = { id: '', status: 'sending' }; dirty();
+  try {
+    const r = await fetch('/api/art/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ art: req, refs: people.map(refOf), player }) });
+    const j = await r.json();
+    if (j.error) { delete g.art[key]; flash(j.error); return; }
+    if (j.status === 'unavailable' || j.status === 'limited') { g.art[key] = { id: '', status: j.status, reason: j.reason }; return; }
+    g.art[key] = { id: j.id, status: j.status }; g.artCredits--; g.ledger.push({ week: g.week, label: `Art department: ${key.split(':')[0]} (AI-generated)`, amount: -300, payee: 'staff' }); g.money -= 300;
+    pollArt(key);
+  } catch { delete g.art[key]; flash('Could not reach the art department. Are you online?'); }
+  finally { save(); dirty(); }
+}
+async function pollArt(key: string) {
+  const j0 = g.art[key]; if (!j0?.id || ['done', 'failed'].includes(j0.status)) return;
+  try { const j = await (await fetch(`/api/art/status?id=${j0.id}`)).json(); j0.status = j.status; j0.reason = j.reason; if (j.status === 'done') { sfx.cheer(); flash('The art department has sent something over.'); } } catch { /* retry */ }
+  save(); dirty(); if (!['done', 'failed', 'missing'].includes(j0.status)) setTimeout(() => pollArt(key), 5000);
+}
+for (const k of Object.keys(g.art)) pollArt(k);

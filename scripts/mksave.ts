@@ -2,7 +2,7 @@
 import { writeFileSync } from 'node:fs';
 import { newLabel, tick, buildRoom, sign, startRecording, releaseSingle, makeAlbum, book, autoShow, resolve, sendToCamp } from '../src/label/sim';
 const g = newLabel(4242);
-while (g.week < 30) {
+while (g.week < 30 || g.hour < 150) {
   tick(g);
   for (const x of g.matches.filter(q => q.status === 'live' && !q.prep)) autoShow(g, x);
   for (const i of g.inbox) if (!i.resolved && g.week < 29) resolve(g, i.id, 0);

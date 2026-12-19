@@ -9,6 +9,7 @@ import {
 } from './content';
 import { randomLook, type Look } from '../shared/look';
 import type { SongStyle } from '../shared/song';
+import { initSeasons, seasonWeekEnd, maybeCrisis, resolveCrisis, makeTabloid, personaPosts, type SeasonState, type Crisis, type Tabloid } from './seasons';
 
 // ---------- types ----------
 export interface Moodlet { text: string; v: number; until: number }
@@ -18,7 +19,7 @@ export interface Member {
   stress: number; outWeeks: number; fame: number; actId: string | null; contract: { label: string; royaltyPct: number; romanceBan: boolean; imageRights: boolean; wage: number; weeksLeft: number };
   earned: number; romanceWith: string | null; romanceHeat: number; resentment: number; roleChangeAsked: boolean; solo: number; soloAsked: boolean;
   caredThisWeek: CareKind[]; split: number; where: string; doing: string; busyUntil: number; freeKey: string | null; handUntil: number; handSpot: string | null;
-  want: { key: WantKey; text: string; until: number } | null; moodlets: Moodlet[]; story: string[]; thought: string;
+  want: { key: WantKey; text: string; until: number } | null; moodlets: Moodlet[]; story: string[]; thought: string; missingUntil?: number; hurryUntil?: number;
 }
 export interface Act {
   id: string; name: string; colour: number; house: number; memberIds: string[]; fame: number; fans: number; songIds: string[]; recordedIds: string[];
@@ -59,7 +60,18 @@ export interface Label {
   matches: Match[]; christmasNo1: ChartRow | null; yearOver: boolean; nextId: number; careTokens: number; demoCredits: number; ownWriteUsed: number;
   lastReport: null | { week: number; money: number; lines: string[]; acts: { id: string; name: string; fame: number; tension: number }[] };
   weekNews: string[]; eventHours: number[]; reportBase: { money: number; fame: Record<string, number> }; news: { at: number; text: string }[];
+  season: SeasonState; crisis: Crisis | null; tabloid: Tabloid | null; artCredits: number; art: Record<string, { id: string; status: string; reason?: string }>;
+  artStyle: 'anime' | 'magazine'; prevChart: string[]; boothBrokenUntil: number; weekEvents: { kind: string; actId?: string; memberId?: string; text?: string }[]; lastCrisisResult: string;
 }
+export type { Crisis, Tabloid, SeasonState };
+/** Bring older saves up to date. */
+export function migrate(g: Label): Label {
+  const r = rngOf(g);
+  g.artCredits ??= 4; g.art ??= {}; g.artStyle ??= 'anime'; g.prevChart ??= []; g.boothBrokenUntil ??= 0; g.weekEvents ??= []; g.crisis ??= null; g.tabloid ??= null; g.lastCrisisResult ??= '';
+  if (!g.season) { initSeasons(g, () => r.next()); const lab: Label = g; lab.season.n = Math.min(4, Math.floor((g.week - 1) / 13) + 1); }
+  save(g, r); return g;
+}
+const ev = (g: Label, kind: string, actId?: string, memberId?: string, text?: string) => { g.weekEvents.push({ kind, actId, memberId, text }); };
 
 // ---------- helpers ----------
 export const clamp = (v: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
@@ -80,7 +92,7 @@ const save = (g: Label, r: Rng) => { g.rng = r.s; };
 const nid = (g: Label, p: string) => `${p}${g.nextId++}`;
 export const dis = (m: Member) => DISSONANCE[m.trait][m.role];
 export const membersOf = (g: Label, a: Act) => a.memberIds.map(id => g.members[id]).filter(Boolean);
-export const activeOf = (g: Label, a: Act) => membersOf(g, a).filter(m => m.outWeeks <= 0);
+export const activeOf = (g: Label, a: Act) => membersOf(g, a).filter(m => m.outWeeks <= 0 && !((m.missingUntil ?? 0) > absHour(g)));
 export const avgAttr = (g: Label, a: Act, k: Attr) => { const ms = activeOf(g, a); return ms.length ? ms.reduce((t, m) => t + m.attrs[k], 0) / ms.length : 0; };
 export const hasRoom = (g: Label, t: RoomType) => g.rooms.some(r => r.type === t);
 export function pay(g: Label, label: string, amount: number, payee: string, actId?: string) {
@@ -133,6 +145,7 @@ export function newLabel(seed = Math.floor(Math.random() * 1e9), carry?: Carry):
     version: 6, seed, rng: seed, week: 1, hour: 8, money: 150000, rooms: [], members: {}, acts: {}, songs: {}, releases: [], albums: {}, brandOffers: [], brandDeals: [], inbox: [], ledger: [],
     rivals: [], chart: [], albumChart: [], chartHistory: [], auditionPool: [], log: [], matches: [], christmasNo1: null, yearOver: false, nextId: 1, careTokens: 3, demoCredits: 3, ownWriteUsed: 0,
     lastReport: null, weekNews: [], eventHours: [40, 110], reportBase: { money: 150000, fame: {} }, news: [],
+    season: undefined as unknown as SeasonState, crisis: null, tabloid: null, artCredits: 4, art: {}, artStyle: 'anime', prevChart: [], boothBrokenUntil: 0, weekEvents: [], lastCrisisResult: '',
   };
   const r = rngOf(g);
   g.rooms.push({ id: nid(g, 'r'), type: 'vocal', x: 1, y: 1, w: 3, h: 3 });
@@ -159,6 +172,7 @@ export function newLabel(seed = Math.floor(Math.random() * 1e9), carry?: Carry):
   for (let i = 0; i < 10; i++) g.auditionPool.push(newMember(g, r, r.int(6, 14)));
   g.rivals = RIVALS.map((x, i) => ({ id: `rv${i}`, name: x.act, manager: `${x.manager} (${x.style})`, fame: 20 + i * 12, nextRelease: 2 + i * 3, nextAlbum: 14 + i * 9 }));
   g.log.push(`Week 1: you take over ${a.name}.`);
+  initSeasons(g, () => r.next());
   save(g, r); return g;
 }
 
@@ -281,7 +295,7 @@ export function releaseAlbum(g: Label, albumId: string): string | null {
   pay(g, `Pressing and marketing: "${al.title}"`, -8000, 'label', a.id);
   a.fame = clamp(a.fame + 3);
   for (const m of membersOf(g, a)) { moodlet(g, m, 'Our album is out', 15, 72); story(m, g, `Album "${al.title}" released.`); }
-  news(g, `${a.name} release the album "${al.title}".`); g.log.push(`Week ${g.week}: ${a.name} album "${al.title}".`);
+  news(g, `${a.name} release the album "${al.title}".`); g.season.stats.albums++; ev(g, 'album', a.id, undefined, `"${al.title}"`); g.log.push(`Week ${g.week}: ${a.name} album "${al.title}".`);
   save(g, r); return null;
 }
 
@@ -301,7 +315,7 @@ export function signBrand(g: Label, id: string) {
   }
   if (on.some(d => d.label.startsWith('Lyric placement'))) { const s = a.songIds[0] ? g.songs[a.songIds[0]] : null; if (s) s.brandLyric = o.brand; }
   if (on.some(d => d.label.startsWith('Rename the next single'))) { const s = a.songIds[0] ? g.songs[a.songIds[0]] : null; if (s) s.title = `${s.title} (${o.brand} Edit)`; }
-  pay(g, `${o.brand} deal (${a.name}): paid in full`, o.fee, 'brand', a.id);
+  pay(g, `${o.brand} deal (${a.name}): paid in full`, o.fee, 'brand', a.id); g.season.stats.brandMoney += o.fee; ev(g, 'brand', a.id, undefined, o.brand);
   shareOut(g, a, (o.fee * royaltyPct(g, a)) / 100, `${o.brand}: members' share`);
 }
 export const declineBrand = (g: Label, id: string) => { g.brandOffers = g.brandOffers.filter(x => x.id !== id); };
@@ -461,7 +475,7 @@ export function finishShow(g: Label, matchId: string, decision: string): string[
   if (last && g.week - last.week <= 6) { const t = (f - 50) * (x.venue === 'xmas' ? 0.6 : 0.2); last.baseScore += t; res.push(`"${g.songs[last.songId].title}" ${t >= 0 ? 'gets a bump' : 'takes a hit'} in the charts (${t >= 0 ? '+' : ''}${Math.round(t)}).`); }
   res.unshift(`Grade ${x.grade}. Fee ${money(fee)}. Fame ${fame >= 0 ? '+' : ''}${fame.toFixed(1)}. ${fans.toLocaleString('en-GB')} new fans.`);
   const head = x.grade === 'S' ? `"${a.name.toUpperCase()} OWN ${d.name.toUpperCase()}"` : x.grade === 'F' ? `"${a.name.toUpperCase()}: WAS THAT LIVE?"` : x.grade === 'A' ? `"${a.name} win over ${d.name.toLowerCase()} crowd"` : `"${a.name} turn up, do the job"`;
-  res.push(`Tomorrow's headline: ${head}`); x.results = res; x.status = 'done';
+  res.push(`Tomorrow's headline: ${head}`); x.results = res; x.status = 'done'; g.season.stats.grades.push(x.grade); if (x.grade === 'S' || x.grade === 'A') ev(g, 'showS', a.id); if (x.grade === 'F') ev(g, 'showF', a.id);
   g.log.push(`Week ${g.week}: ${a.name} at ${d.name}, grade ${x.grade}.`); news(g, `${a.name} at ${d.name}: grade ${x.grade}.`);
   save(g, r); return res;
 }
@@ -481,7 +495,7 @@ export function resolve(g: Label, id: string, idx: number) {
     case 'role_refuse': if (m) { m.resentment = clamp(m.resentment + 15); m.stress = clamp(m.stress + 10); moodlet(g, m, 'Told the fans love the act', -15, 96); } break;
     case 'home_yes': if (m) { m.outWeeks = Math.max(m.outWeeks, 1); m.needs.family = 85; m.stress = clamp(m.stress - 10); story(m, g, `A week at home in ${m.hometown}.`); } break;
     case 'home_no': if (m) { m.stress = clamp(m.stress + 12); m.resentment = clamp(m.resentment + 5); moodlet(g, m, 'Not allowed home', -12, 96); } break;
-    case 'poach_sell': if (m) { pay(g, `Transfer fee: ${m.name} to ${d.rival}`, Number(d.fee), 'rival'); const a = actOf(m); if (a) { a.memberIds = a.memberIds.filter(x => x !== m.id); if (a.leadId === m.id) a.leadId = null; } delete g.members[m.id]; g.log.push(`Week ${g.week}: ${m.name} sold to ${d.rival}.`); } break;
+    case 'poach_sell': if (m) { pay(g, `Transfer fee: ${m.name} to ${d.rival}`, Number(d.fee), 'rival'); const a = actOf(m); if (a) { a.memberIds = a.memberIds.filter(x => x !== m.id); if (a.leadId === m.id) a.leadId = null; } delete g.members[m.id]; g.log.push(`Week ${g.week}: ${m.name} sold to ${d.rival}.`); g.season.stats.left++; } break;
     case 'poach_refuse': if (m) { m.needs.control = clamp(m.needs.control - 10); m.resentment = clamp(m.resentment + 5); } break;
     case 'poach_raise': if (m) { m.contract.wage += 250; m.stress = clamp(m.stress - 8); m.needs.recognition = clamp(m.needs.recognition + 20); moodlet(g, m, 'Got a pay rise', 12, 96); } break;
     case 'split_down': pay(g, 'Lawyers: fan account removed', -2000, 'staff'); if (m) { m.split = clamp(m.split - 20); m.stress = clamp(m.stress - 5); } break;
@@ -509,7 +523,7 @@ function goSolo(g: Label, m: Member, r: Rng, out: string[]) {
   if (a) { a.memberIds = a.memberIds.filter(x => x !== m.id); if (a.leadId === m.id) a.leadId = null; a.fame = clamp(a.fame - 15); a.fans = Math.round(a.fans * 0.8);
     for (const o of membersOf(g, a)) { o.resentment = clamp(o.resentment + (rel(a, m.id, o.id) > 10 ? 6 : -4)); moodlet(g, o, `${first(m)} left the band`, rel(a, m.id, o.id) > 10 ? -15 : 5, 168); } }
   g.rivals.push({ id: `solo-${m.id}`, name: m.name, manager: `Solo, ex-${a?.name ?? 'your stable'}`, fame: clamp(20 + m.fame * 2.5), nextRelease: g.week + r.int(2, 5), nextAlbum: 60 });
-  delete g.members[m.id];
+  delete g.members[m.id]; g.season.stats.left++; ev(g, 'solo', a?.id, m.id);
   out.push(`${m.name} has left ${a?.name ?? 'the label'} to go solo. Their new label paid you ${money(fee)}. They're a rival now.`);
 }
 export const royaltyPct = (g: Label, a: Act) => { const ms = membersOf(g, a); return ms.length ? ms.reduce((t, m) => t + m.contract.royaltyPct, 0) / ms.length : 0; };
@@ -528,16 +542,16 @@ function tensionOf(g: Label, a: Act) {
 // ---------- the hourly tick ----------
 const blockOf = (h: number) => { const i = BLOCKS.findIndex(b => h >= b.from && h < b.to); return i < 0 ? null : i; };
 function doActivity(g: Label, a: Act | null, m: Member, act: Activity) {
-  const room = (t: RoomType) => hasRoom(g, t);
-  if (act === 'rehearse') { m.attrs.dance = clamp(m.attrs.dance + (room('dance') ? 0.012 : 0.005), 1, 20); m.attrs.stamina = clamp(m.attrs.stamina + 0.004, 1, 20); m.needs.sleep -= 1; m.stress += 0.3; }
-  if (act === 'record') { m.attrs.vocals = clamp(m.attrs.vocals + (room('vocal') ? 0.008 : 0.003), 1, 20); m.stress += 0.2; }
+  const room = (t: RoomType) => hasRoom(g, t), k = (m.hurryUntil ?? 0) > absHour(g) ? 1.5 : 1;
+  if (act === 'rehearse') { m.attrs.dance = clamp(m.attrs.dance + (room('dance') ? 0.012 : 0.005) * k, 1, 20); m.attrs.stamina = clamp(m.attrs.stamina + 0.004, 1, 20); m.needs.sleep -= 1; m.stress += 0.3; }
+  if (act === 'record') { m.attrs.vocals = clamp(m.attrs.vocals + (room('vocal') ? 0.008 : 0.003) * k, 1, 20); m.stress += 0.2; }
   if (act === 'press') { m.attrs.media = clamp(m.attrs.media + 0.005, 1, 20); m.needs.privacy -= 3; m.needs.recognition += 2; m.fame += 0.06 * ROLE_TABLOID[m.role]; m.stress += 0.45; }
   if (act === 'gig') { m.needs.sleep -= 1.5; m.needs.recognition += 2.5; m.needs.family -= 0.5; m.stress += 0.3; m.needs.fun += 1; }
   if (act === 'rest') { m.needs.sleep += a?.houseItems.includes('beds') ? 4 : 2.5; m.needs.family += 1; m.needs.privacy += 1.5; m.needs.fun += 1; m.stress -= 0.6; }
 }
 function actWork(g: Label, a: Act, act: Activity, out: string[]) {
   const ms = activeOf(g, a).filter(m => m.handUntil <= absHour(g)); if (!ms.length) return;
-  if (act === 'record' && a.recording && a.recording.progress < 100) {
+  if (act === 'record' && a.recording && a.recording.progress < 100 && g.boothBrokenUntil <= absHour(g)) {
     const v = ms.reduce((t, m) => t + m.attrs.vocals, 0) / ms.length;
     a.recording.progress += ((hasRoom(g, 'vocal') ? 1 : 0.4) * (5 + v * 0.4)) / 4;
     if (a.recording.progress >= 100) {
@@ -613,12 +627,13 @@ function memberTick(g: Label, m: Member, r: Rng, out: string[]) {
     if (m.stress >= 100 && m.outWeeks <= 0) {
       m.outWeeks = 3; m.stress = 45; m.resentment = clamp(m.resentment + 15); m.traitKnown = true; if (a) a.fame = clamp(a.fame + 3);
       out.push(`${m.name} has collapsed. Out for three weeks. The tabloids love it.`); g.log.push(`Week ${g.week}: ${m.name} broke down.`); story(m, g, 'Collapsed. Three weeks off.');
-      moodlet(g, m, 'Burnt out', -20, 504);
+      moodlet(g, m, 'Burnt out', -20, 504); g.season.stats.breakdowns++; ev(g, 'collapse', a?.id, m.id);
     }
     wantTick(g, m, r);
   };
   if (m.outWeeks > 0) { m.where = 'home:bed'; m.doing = m.needs.family > 80 ? `At home in ${m.hometown}` : 'Off sick, in bed'; if (m.needs.family > 80) m.where = 'away'; for (const k of NEEDS) m.needs[k] += 0.4; m.stress -= 0.3; return finish(); }
   if (a?.atCamp) { m.where = 'away'; m.doing = 'At songwriting camp'; burn(); return finish(); }
+  if ((m.missingUntil ?? 0) > now) { m.where = 'away'; m.doing = 'Missing. Phone off.'; m.thought = '…'; m.needs.privacy += 3; burn(); return finish(); }
   const show = g.matches.find(x => (x.status === 'live' || (x.status === 'done' && x.week === g.week && x.hour === g.hour)) && x.actId === a?.id);
   if (show) { m.where = 'away'; m.doing = `On stage: ${VENUES[show.venue].name}`; m.thought = 'Don\'t look at the cameras. Look at the cameras.'; burn(); return finish(); }
   if (g.hour === PAY_HOUR) { m.where = 'label:office'; m.doing = `Collecting ${money(m.contract.wage)} pay`; m.thought = m.contract.royaltyPct < 10 ? `${money(m.contract.wage)}. For a week of this.` : 'Payday.'; burn(); return finish(); }
@@ -690,7 +705,7 @@ export function tick(g: Label): string[] {
       if (ms.length > 1) {
         const x = r.pick(ms), y = r.pick(ms.filter(q => q.id !== x.id));
         bumpRel(a, x.id, y.id, -10); x.stress = clamp(x.stress + 8); y.stress = clamp(y.stress + 8); a.fame = clamp(a.fame + 1);
-        moodlet(g, x, `Rowed with ${first(y)}`, -15, 48); moodlet(g, y, `Rowed with ${first(x)}`, -15, 48);
+        moodlet(g, x, `Rowed with ${first(y)}`, -15, 48); moodlet(g, y, `Rowed with ${first(x)}`, -15, 48); ev(g, 'row', a.id, x.id, `${first(x)} and ${first(y)}`);
         inbox(g, { title: 'Row in the dance studio', body: `${x.name} and ${y.name} are shouting at each other mid-routine. Someone is filming.`, data: { member: x.id, member2: y.id },
           choices: [{ label: 'Send them both home', effect: 'row_split' }, { label: 'Make them finish the routine', effect: 'row_push' }, { label: 'Leak the video', effect: 'row_leak' }] });
       }
@@ -703,6 +718,8 @@ export function tick(g: Label): string[] {
     pay(g, 'Staff, upkeep and Elm Terrace rent', -upkeep, 'staff'); out.push(`Payday. ${money(wages)} in wages, ${money(upkeep)} in upkeep and rent.`);
   }
   if (g.eventHours.includes(g.hour)) randomEvents(g, r);
+  if (g.crisis && absHour(g) >= g.crisis.deadline) { const c = g.crisis; g.lastCrisisResult = resolveCrisis(g, c.timeout); out.push(`Too late: ${c.title}. ${g.lastCrisisResult}`); }
+  else maybeCrisis(g, () => r.next());
   save(g, r);
   for (const t of out) news(g, t);
   out.forEach(t => g.log.push(`Week ${g.week} ${clockText(g)}: ${t}`)); if (g.log.length > 400) g.log.splice(0, 100);
@@ -757,7 +774,7 @@ function weekEnd(g: Label): string[] {
     const s = g.songs[x.songId], life = Math.max(0, 1 - x.weeksOut / s.shelfLife), score = x.baseScore * life ** 0.8 * (x.weeksOut === 0 ? 0.85 : 1); x.weeksOut++;
     if (score > 3) rows.push({ songId: s.id, title: s.title, act: x.owner === 'player' ? g.acts[x.actId]?.name ?? '(split)' : g.rivals.find(q => q.id === x.actId)?.name ?? '?', owner: x.owner, score: r1(score) });
   }
-  rows.sort((p, q) => q.score - p.score); g.chart = rows.slice(0, 20); g.chartHistory.push({ week: g.week, top: g.chart.slice(0, 10) });
+  rows.sort((p, q) => q.score - p.score); g.prevChart = g.chart.map(c => c.songId); g.chart = rows.slice(0, 20); g.chartHistory.push({ week: g.week, top: g.chart.slice(0, 10) });
   g.chart.forEach((row, i) => {
     if (row.owner !== 'player') return;
     const rel0 = g.releases.find(x => x.songId === row.songId)!, a = g.acts[rel0.actId]; if (!a) return;
@@ -766,7 +783,8 @@ function weekEnd(g: Label): string[] {
     const bump = i < 3 ? 1.2 : i < 10 ? 0.6 : 0.2; a.fame = clamp(a.fame + bump);
     for (const m of membersOf(g, a)) { m.fame += bump * (a.leadId === m.id ? 2.5 : 0.6); if (i === 0) { moodlet(g, m, 'NUMBER ONE', 25, 168); story(m, g, `Number one with "${row.title}".`); } }
     a.fans += Math.round((21 - (i + 1)) * 40);
-    if (i === 0) out.push(`NUMBER ONE: ${a.name} - "${row.title}".`);
+    g.season.stats.bestChart = Math.min(g.season.stats.bestChart, i + 1);
+    if (i === 0) { out.push(`NUMBER ONE: ${a.name} - "${row.title}".`); ev(g, 'no1', a.id); }
     if (rel0.ghostVocals && r.chance(0.04)) inbox(g, { title: '"WHO REALLY SANG IT?"', body: `A session singer is talking to a tabloid about "${row.title}".`, data: { act: a.id }, choices: [{ label: 'Deny everything', effect: 'ghost_deny' }, { label: 'Admit it, spin it', effect: 'ghost_admit' }] });
   });
   // album chart
@@ -800,6 +818,9 @@ function weekEnd(g: Label): string[] {
   }
   if (g.week % 6 === 0) { for (let i = 0; i < 3; i++) g.auditionPool.push(newMember(g, r, r.int(6, 15))); if (g.auditionPool.length > 12) g.auditionPool.splice(0, g.auditionPool.length - 12); }
   g.eventHours = [r.int(10, 160), r.int(10, 160)];
+  out.push(...personaPosts(g, () => r.next()));
+  g.tabloid = makeTabloid(g, () => r.next(), g.weekEvents); g.weekEvents = [];
+  out.push(...seasonWeekEnd(g, () => r.next()));
   out.forEach(t => g.log.push(`Week ${g.week}: ${t}`));
   const lines = [...g.weekNews, ...out];
   g.lastReport = { week: g.week, money: Math.round(g.money - g.reportBase.money), lines: lines.slice(-12), acts: Object.values(g.acts).map(a => ({ id: a.id, name: a.name, fame: r1(a.fame - (g.reportBase.fame[a.id] ?? a.fame)), tension: Math.round(a.tension) })) };
@@ -854,3 +875,13 @@ export function yearSummary(g: Label) {
   };
 }
 export { ROOMS, HOUSE_ITEMS, VENUES, ROLES, TRAITS, BRANDS, CONTRACTS };
+
+export function chooseCrisis(g: Label, effect: string) { const t = resolveCrisis(g, effect); g.lastCrisisResult = t; return t; }
+
+/** Dungeon Keeper's slap, as a shout: free, works for a few hours, and they remember it. */
+export function shout(g: Label, id: string): string {
+  const m = g.members[id]; if (!m) return '';
+  m.hurryUntil = absHour(g) + 4; m.stress = clamp(m.stress + 6); m.resentment = clamp(m.resentment + 2); moodlet(g, m, 'Shouted at', -8, 12);
+  const lines = ['"Alright! Alright!"', '"I AM working."', '"…"', '"Don\'t shout at me."', '"Fine."'];
+  return lines[Math.floor(Math.random() * lines.length)];
+}

@@ -18,7 +18,7 @@ export const VOICES: Record<string, string> = {
 };
 export interface SongStyle { genre: string; mood: string; era: string; voice: string; bpm: number; subject: string }
 
-const BANNED = /\b(style of|sounds? like|in the vein|cover of|remix of|feat\.?|featuring|spice girls|take that|westlife|boyzone|s club|steps|atomic kitten|girls aloud|sugababes|5ive|one direction|little mix|nsync|backstreet|britney|madonna|beyonce|taylor swift|kylie|robbie williams|abba|beatles|bts|blackpink)\b/i;
+export const BANNED = /\b(style of|sounds? like|in the vein|cover of|remix of|feat\.?|featuring|spice girls|take that|westlife|boyzone|s club|steps|atomic kitten|girls aloud|sugababes|5ive|one direction|little mix|nsync|backstreet|britney|madonna|beyonce|taylor swift|kylie|robbie williams|abba|beatles|bts|blackpink)\b/i;
 export function validateStyle(st: Partial<SongStyle>): string | null {
   if (!st.genre || !(st.genre in GENRES)) return 'Pick a genre.';
   if (!st.mood || !(MOODS as readonly string[]).includes(st.mood)) return 'Pick a mood.';

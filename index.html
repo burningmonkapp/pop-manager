@@ -26,6 +26,7 @@
     <a href="/label/" id="labelLink"><b>Year one: The Label</b><span>Several acts on Elm Terrace, brands, charts, albums, match days, and the Christmas number one.</span></a>
     <a href="/041/"><b>Slice 0.4.1 (archive)</b><span>The previous build, kept as it was.</span></a>
   </div>
+  <div id="hof"></div>
 </div>
 <footer><img src="/death-cult.png" alt="Death Cult" height="28"></footer>
 <script type="module">
@@ -34,6 +35,14 @@
   const c = document.getElementById('cast'), x = c.getContext('2d'); x.imageSmoothingEnabled = false;
   const faces = ['happy', 'ok', 'happy', 'sad', 'happy', 'angry', 'happy'];
   for (let i = 0; i < 7; i++) x.drawImage(drawPerson(randomLook(Math.random), i % 3 === 1 ? 'cheer' : 'stand', faces[i]), 4 + i * 60, 0, 56, 88 * 1.5);
+  try {
+    const meta = JSON.parse(localStorage.getItem('pop-meta') || '{"years":[]}');
+    if (meta.years.length) {
+      const stars = meta.years.reduce((t, y) => t + y.stars, 0);
+      document.getElementById('hof').innerHTML = `<h3 style="margin-top:22px">Hall of fame · ${stars} ★ · next year starts £${Math.min(120000, stars * 4000).toLocaleString('en-GB')} richer</h3>` +
+        meta.years.map((y, i) => `<div style="text-align:left;margin:8px 0"><b>Year ${i + 1}</b> <span style="color:var(--gold)">${y.seasons.map(n => '★'.repeat(n) + '☆'.repeat(3 - n)).join(' ')}</span> <span style="color:var(--dim);font-size:13px">${y.no1s} number ones${y.xmas ? ' · Christmas number one' : ''}</span><div class="hof">${y.albums.map(a => `<img src="${a.sleeve}" width="80" height="80" title="${a.act}: ${a.title}" style="border-radius:3px">`).join('')}</div></div>`).join('');
+    }
+  } catch {}
   try { if (localStorage.getItem('pop-label-v6')) document.querySelector('#labelLink b').textContent = 'Year one: The Label (continue)'; } catch {}
 </script>
 </body>
