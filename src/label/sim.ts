@@ -8,6 +8,7 @@ import {
   type Demand, type VenueKey, type CareKind,
 } from './content';
 import { randomLook, type Look } from '../shared/look';
+import { BAND, BAND_COLOUR, MEMBERS as PAPRIKA, SONGS as PAPRIKA_SONGS } from '../shared/paprika';
 import type { SongStyle } from '../shared/song';
 import { initSeasons, seasonWeekEnd, maybeCrisis, resolveCrisis, makeTabloid, personaPosts, type SeasonState, type Crisis, type Tabloid } from './seasons';
 
@@ -138,7 +139,7 @@ function newAct(g: Label, name: string): Act {
 }
 
 /** Carry-over from the church hall level. */
-export interface Carry { name: string; members: { name: string; trait: string; role: string; dance: number; vocals: number; stress: number; split: number; fame: number }[]; fame: number }
+export interface Carry { name: string; songs?: { title: string; style: SongStyle; demo?: { id: string; status: string } }[]; members: { name: string; trait: string; role: string; dance: number; vocals: number; stress: number; split: number; fame: number }[]; fame: number }
 
 export function newLabel(seed = Math.floor(Math.random() * 1e9), carry?: Carry): Label {
   const g: Label = {
@@ -155,7 +156,8 @@ export function newLabel(seed = Math.floor(Math.random() * 1e9), carry?: Carry):
     a = newAct(g, carry.name); a.fame = clamp(8 + carry.fame * 0.15); a.fans = 1500 + Math.round(carry.fame * 30);
     for (const c of carry.members) {
       const m = newMember(g, r, 9);
-      m.name = `${c.name} ${r.pick(LAST_NAMES)}`; m.trait = (TRAITS_LIST as string[]).includes(c.trait) ? c.trait as Trait : m.trait;
+      const preset = PAPRIKA.find(p => p.name === c.name || p.name.startsWith(c.name + ' '));
+      m.name = preset?.name ?? (c.name.includes(' ') ? c.name : `${c.name} ${r.pick(LAST_NAMES)}`); if (preset) m.look = { ...preset.look }; m.trait = (TRAITS_LIST as string[]).includes(c.trait) ? c.trait as Trait : m.trait;
       m.role = (ROLES_LIST as string[]).includes(c.role) ? c.role as Role : m.role;
       m.attrs.dance = clamp(Math.round(c.dance / 5), 1, 20); m.attrs.vocals = clamp(Math.round(c.vocals / 5), 1, 20);
       m.stress = clamp(c.stress * 0.6); m.split = clamp(c.split * 0.8); m.fame = c.fame / 4; m.traitKnown = true;
@@ -164,11 +166,21 @@ export function newLabel(seed = Math.floor(Math.random() * 1e9), carry?: Carry):
     }
     inbox(g, { title: 'Welcome to the building', body: `Ron's label has signed ${a.name}. You get a converted warehouse, a house on Elm Terrace for the band, £150,000 and a year. Win the Christmas number one in week 51, make an album, and try to keep them together.`, choices: [{ label: "Let's go", effect: 'ok' }] });
   } else {
-    a = newAct(g, 'Westbound'); a.fame = 12; a.fans = 2500;
-    for (let i = 0; i < 5; i++) { const m = newMember(g, r, 10); m.actId = a.id; a.memberIds.push(m.id); g.members[m.id] = m; }
-    inbox(g, { title: 'Welcome to the building', body: 'You inherit Westbound: five lads, two songs, a converted warehouse and a terraced house at 14 Elm Terrace. Build a dance studio, sign a second act from the audition pool, make an album, and win the Christmas number one in week 51.', choices: [{ label: "Let's go", effect: 'ok' }] });
+    a = newAct(g, BAND); a.fame = 12; a.fans = 2500;
+    for (const p of PAPRIKA) {
+      const m = newMember(g, r, 10); m.name = p.name; m.look = { ...p.look }; m.trait = p.trait; m.role = p.role;
+      m.actId = a.id; a.memberIds.push(m.id); g.members[m.id] = m;
+    }
+    inbox(g, { title: 'Welcome to the building', body: `You inherit ${BAND}: five of them, three songs of their own, a converted warehouse and a terraced house at 14 Elm Terrace. Build a dance studio, sign a second act from the audition pool, make an album, and win the Christmas number one in week 51.`, choices: [{ label: "Let's go", effect: 'ok' }] });
   }
-  a.songIds.push(newSong(g, r, 11).id, newSong(g, r, 9).id); seedRels(a, r);
+  a.colour = BAND_COLOUR;
+  // the band's own songs: from the church hall if they came from there, otherwise Paprika's three
+  for (const x of ((carry?.songs?.length ? carry.songs : PAPRIKA_SONGS) as { title: string; style: SongStyle; demo?: { id: string; status: string } }[])) {
+    const sg = newSong(g, r, 12, a.name); sg.title = x.title.slice(0, 40); sg.style = { ...x.style }; sg.genre = x.style.genre;
+    sg.hook = clamp(sg.hook + 1, 1, 20); const demo = (x as { demo?: { id: string; status: string } }).demo; if (demo) sg.demo = { ...demo };
+    a.songIds.push(sg.id);
+  }
+  seedRels(a, r);
   for (let i = 0; i < 10; i++) g.auditionPool.push(newMember(g, r, r.int(6, 14)));
   g.rivals = RIVALS.map((x, i) => ({ id: `rv${i}`, name: x.act, manager: `${x.manager} (${x.style})`, fame: 20 + i * 12, nextRelease: 2 + i * 3, nextAlbum: 14 + i * 9 }));
   g.log.push(`Week 1: you take over ${a.name}.`);

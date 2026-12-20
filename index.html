@@ -19,10 +19,10 @@
 <body>
 <div class="title">
   <h1>POP MANAGER</h1>
-  <div class="tag">Four kids, a church hall, and everything that happens next.</div>
+  <div class="tag">Paprika: five girls, a church hall, and everything that happens next.</div>
   <canvas id="cast" width="420" height="132"></canvas>
   <div class="menu">
-    <a href="/hall/"><b>Level 1: The Church Hall</b><span>One week, one band, one terraced house. Get them a grade B at the school gym and keep all four.</span></a>
+    <a href="/hall/"><b>Level 1: The Church Hall</b><span>One week, Paprika, one terraced house. Get them a grade B at the school gym and keep all five.</span></a>
     <a href="/label/" id="labelLink"><b>Year one: The Label</b><span>Several acts on Elm Terrace, brands, charts, albums, match days, and the Christmas number one.</span></a>
     <a href="/041/"><b>Slice 0.4.1 (archive)</b><span>The previous build, kept as it was.</span></a>
   </div>
@@ -31,10 +31,10 @@
 <footer><img src="/death-cult.png" alt="Death Cult" height="28"></footer>
 <script type="module">
   import { drawPerson } from '/src/shared/sprites.ts';
-  import { randomLook } from '/src/shared/look.ts';
+  import { MEMBERS } from '/src/shared/paprika.ts';
   const c = document.getElementById('cast'), x = c.getContext('2d'); x.imageSmoothingEnabled = false;
-  const faces = ['happy', 'ok', 'happy', 'sad', 'happy', 'angry', 'happy'];
-  for (let i = 0; i < 7; i++) x.drawImage(drawPerson(randomLook(Math.random), i % 3 === 1 ? 'cheer' : 'stand', faces[i]), 4 + i * 60, 0, 56, 88 * 1.5);
+  const faces = ['happy', 'ok', 'happy', 'sad', 'happy'];
+  MEMBERS.forEach((m, i) => x.drawImage(drawPerson(m.look, i % 2 ? 'cheer' : 'stand', faces[i]), 40 + i * 72, 0, 56 * 1.0, 132));
   try {
     const meta = JSON.parse(localStorage.getItem('pop-meta') || '{"years":[]}');
     if (meta.years.length) {

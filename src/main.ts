@@ -5,6 +5,7 @@ import {
 } from './sim/world';
 import { GENRES, MOODS, ERAS, VOICES, validateStyle, type SongStyle } from './shared/song';
 import { sfx, unlock } from './ui/sound';
+import { MEMBERS as PAPRIKA } from './shared/paprika';
 
 const SAVE = 'pop-manager-l1';
 const $ = <T extends HTMLElement>(s: string) => document.querySelector(s) as T;
@@ -16,7 +17,7 @@ let speed = 1, tab = 'band', selected = g.members[0].id, lastSubs = g.subs.lengt
 let lastMerch = g.stats.merchSold, lastTea = g.stats.teaSold, modalOpen = false;
 const player = (() => { try { let p = localStorage.getItem('pop-player'); if (!p) { p = crypto.randomUUID().replace(/-/g, '').slice(0, 16); localStorage.setItem('pop-player', p); } return p; } catch { return 'anon'; } })();
 
-function load(): Game | null { try { const s = localStorage.getItem(SAVE); const x = s && JSON.parse(s); return x?.version === 5 ? x : null; } catch { return null; } }
+function load(): Game | null { try { const s = localStorage.getItem(SAVE); const x = s && JSON.parse(s); return x?.version === 6 ? x : null; } catch { return null; } }
 function save() { try { localStorage.setItem(SAVE, JSON.stringify(g)); } catch { /* storage full or blocked */ } }
 
 const scenes = new Scenes();
@@ -174,14 +175,15 @@ const tabs: Record<string, () => string> = {
     let s = `<h3>Songwriting camp</h3><p class="hint">Write a song for the band. Demo credits: <b>${g.demoCredits}</b>. A demo is a real recording, made by Google's Lyria model, about 90 seconds, costs ${money(200)} of studio time in-game, and plays on the radio at the house. Describe your own subject: real artists and songs are refused.</p>`;
     s += `<div class="row">Title <input id="sTitle" maxlength="40" placeholder="e.g. Bus Stop Heart"></div>`;
     s += `<div class="row">Genre <select id="sGenre">${Object.keys(GENRES).map(k => `<option>${k}</option>`).join('')}</select> Mood <select id="sMood">${MOODS.map(k => `<option>${k}</option>`).join('')}</select></div>`;
-    s += `<div class="row">Era <select id="sEra">${Object.keys(ERAS).map(k => `<option>${k}</option>`).join('')}</select> Voice <select id="sVoice">${Object.keys(VOICES).map(k => `<option ${k === 'mixed group' ? 'selected' : ''}>${k}</option>`).join('')}</select></div>`;
+    s += `<div class="row">Era <select id="sEra">${Object.keys(ERAS).map(k => `<option>${k}</option>`).join('')}</select> Voice <select id="sVoice">${Object.keys(VOICES).map(k => `<option ${k === 'girl band' ? 'selected' : ''}>${k}</option>`).join('')}</select></div>`;
     s += `<div class="row">BPM <input id="sBpm" type="number" min="60" max="180" value="118" style="width:70px"></div>`;
     s += `<div class="row" style="flex-direction:column;align-items:stretch">About <input id="sSubject" maxlength="140" placeholder="missing the last bus home after a school disco"></div>`;
+    s += `<div class="row" style="flex-direction:column;align-items:stretch">Your lines (optional, the chorus) <textarea id="sLyrics" maxlength="400" rows="3" placeholder="Lines the song must use. The studio writes the rest."></textarea></div>`;
     s += `<div class="row"><button data-act="write">Write it</button><span id="sErr" class="negv"></span></div><h3>Songs</h3>`;
     if (!g.songs.length) s += `<p class="hint">No songs yet.</p>`;
     for (const song of [...g.songs].reverse()) {
       const d = song.demo;
-      s += `<div class="mem"><b>${esc(song.title)}</b> <small>${esc(song.style.genre)}, ${esc(song.style.mood)}, ${song.style.bpm} BPM</small><div class="doing">${esc(song.style.subject)}</div>`;
+      s += `<div class="mem"><b>${esc(song.title)}</b> <small>${esc(song.style.genre)}, ${esc(song.style.mood)}, ${song.style.bpm} BPM</small><div class="doing">${esc(song.style.subject)}</div>${song.style.lyrics ? `<div class="small" style="white-space:pre-line;font-style:italic">${esc(song.style.lyrics)}</div>` : ''}`;
       if (!d) s += `<button data-act="demo" data-id="${song.id}" ${g.demoCredits < 1 || g.money < 200 ? 'disabled' : ''}>Record a demo</button>`;
       else if (d.status === 'done') s += `<audio class="player" controls preload="none" src="/api/song/audio?id=${d.id}"></audio><button data-act="radio" data-id="${d.id}">Put it on the house radio</button>`;
       else if (d.status === 'failed' || d.status === 'unavailable' || d.status === 'limited') s += `<div class="cond">${esc(d.reason ?? 'The studio could not record it.')}</div>`;
@@ -223,7 +225,7 @@ panel.addEventListener('input', e => { const el = e.target as HTMLInputElement; 
 // ----- songs and the Lyria demo studio -----
 function writeSong() {
   const v = (id: string) => ($(`#${id}`) as HTMLInputElement).value;
-  const style: SongStyle = { genre: v('sGenre'), mood: v('sMood'), era: v('sEra'), voice: v('sVoice'), bpm: Number(v('sBpm')), subject: v('sSubject') };
+  const style: SongStyle = { genre: v('sGenre'), mood: v('sMood'), era: v('sEra'), voice: v('sVoice'), bpm: Number(v('sBpm')), subject: v('sSubject'), lyrics: ($('#sLyrics') as HTMLTextAreaElement).value };
   const title = v('sTitle').trim();
   const err = !title ? 'Give it a title.' : validateStyle(style);
   if (err) { $('#sErr').textContent = err; return; }
@@ -284,7 +286,7 @@ function endModal() {
   if (!g.over) return;
   modal(`<h2>${g.over.won ? 'Sunday night' : 'Sunday night'}</h2><p>${esc(g.over.text)}</p><p class="hint">${g.over.won ? "Ron's label wants to sign them. A house on Elm Terrace, a warehouse, a year." : 'Ron will take them to the label anyway. Cheaper.'}</p><p><button id="toLabel" class="on">Take them to the label</button> <button id="again">Play the week again</button></p>`);
   $('#toLabel').onclick = () => {
-    const carry = { name: 'Elm Terrace', fame: g.fame, members: g.members.filter(m => !m.quit).map(m => ({ name: m.name, trait: m.trait, role: m.role, dance: m.dance, vocals: m.vocals, stress: m.stress, split: m.split, fame: m.fame })) };
+    const carry = { name: 'Paprika', fame: g.fame, songs: g.songs.map(sg => ({ title: sg.title, style: sg.style, demo: sg.demo?.status === 'done' ? sg.demo : undefined })), members: g.members.filter(m => !m.quit).map(m => ({ name: PAPRIKA.find(p => p.name.startsWith(m.name))?.name ?? m.name, trait: m.trait, role: m.role, dance: m.dance, vocals: m.vocals, stress: m.stress, split: m.split, fame: m.fame })) };
     try { localStorage.setItem('pop-carry', JSON.stringify(carry)); } catch { /* */ }
     location.href = '/label/?carry=1';
   };

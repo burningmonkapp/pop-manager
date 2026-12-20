@@ -1,10 +1,11 @@
-// Level 1: The Church Hall. One band of four, a terraced house and a hired church hall.
+import { MEMBERS as PAPRIKA, SONGS as PAPRIKA_SONGS } from '../shared/paprika';
+// Level 1: The Church Hall. Paprika, five of them, a terraced house and a hired church hall.
 // The sim ticks once per game minute. Pure TypeScript: no rendering in here.
 
 export type Loc = 'hall' | 'house' | 'away';
 export type Plan = 'rehearse' | 'signing' | 'rest';
-export type Trait = 'sweet' | 'wild' | 'shy' | 'brainy';
-export type Role = 'cute' | 'bad' | 'quiet' | 'clever';
+export type Trait = 'sweet' | 'wild' | 'shy' | 'brainy' | 'athletic';
+export type Role = 'cute' | 'bad' | 'quiet' | 'clever' | 'sporty';
 export type ObjType = 'signing' | 'merch' | 'tea' | 'loo' | 'bin' | 'salon';
 export type Condition = 'frosted' | 'keychange' | null;
 
@@ -22,9 +23,9 @@ export const STAFF = {
 } as const;
 export type StaffType = keyof typeof STAFF;
 
-export const ROLE_NAME: Record<Role, string> = { cute: 'The cute one', bad: 'The bad one', quiet: 'The quiet one', clever: 'The clever one' };
-export const TRAIT_TEXT: Record<Trait, string> = { sweet: 'Sweet, wants to be liked', wild: 'Restless, hates rules', shy: 'Private, anxious under attention', brainy: 'Sharp, questions everything' };
-const FITS: Record<Trait, Role> = { sweet: 'cute', wild: 'bad', shy: 'quiet', brainy: 'clever' };
+export const ROLE_NAME: Record<Role, string> = { cute: 'The cute one', bad: 'The bad one', quiet: 'The quiet one', clever: 'The clever one', sporty: 'The sporty one' };
+export const TRAIT_TEXT: Record<Trait, string> = { sweet: 'Sweet, wants to be liked', wild: 'Restless, hates rules', shy: 'Private, anxious under attention', athletic: 'Competitive, physical', brainy: 'Sharp, questions everything' };
+const FITS: Record<Trait, Role> = { sweet: 'cute', wild: 'bad', shy: 'quiet', brainy: 'clever', athletic: 'sporty' };
 export const CONDITION: Record<'frosted' | 'keychange' | 'mirror', { name: string; text: string; cure: string }> = {
   frosted: { name: 'Frosted Tips', text: "Hair has gone crunchy and they can't stop touching it. Fans notice.", cure: 'Salon chair with a stylist' },
   keychange: { name: 'Key Change Fever', text: 'Every song they sing goes up a tone. Every time.', cure: 'A rest day at home' },
@@ -35,10 +36,10 @@ export const CONDITION: Record<'frosted' | 'keychange' | 'mirror', { name: strin
 export const HALL = { w: 16, h: 11, building: { x0: 0, y0: 0, x1: 7, y1: 6 }, rehearsal: { x0: 0, y0: 0, x1: 4, y1: 4 },
   carpark: { x0: 12, y0: 6, x1: 16, y1: 11 }, coach: { x: 15.2, y: 8.5 }, busStop: { x: 8.5, y: 5.5 } };
 export const HOUSE = { w: 10, h: 8,
-  beds: [{ x: 0.8, y: 0.8 }, { x: 2.6, y: 0.8 }, { x: 0.8, y: 2.6 }, { x: 2.6, y: 2.6 }],
+  beds: [{ x: 0.8, y: 0.8 }, { x: 2.6, y: 0.8 }, { x: 0.8, y: 2.6 }, { x: 2.6, y: 2.6 }, { x: 4.2, y: 1.7 }],
   mirror: { x: 5.5, y: 0.7 }, fridge: { x: 8.6, y: 0.8 }, table: { x: 8.2, y: 2.4 }, sofa: { x: 2.5, y: 6.3 }, tv: { x: 2.5, y: 4.6 },
   radio: { x: 7.4, y: 5.2 }, door: { x: 9.3, y: 7.3 } };
-export const REHEARSAL_SPOTS = [{ x: 1, y: 1 }, { x: 2.6, y: 1.2 }, { x: 1.2, y: 2.8 }, { x: 2.8, y: 2.8 }];
+export const REHEARSAL_SPOTS = [{ x: 1, y: 1 }, { x: 2.6, y: 1.2 }, { x: 1.2, y: 2.8 }, { x: 2.8, y: 2.8 }, { x: 1.9, y: 2.0 }];
 
 export interface Needs { sleep: number; food: number; fun: number; privacy: number }
 export interface Member {
@@ -59,7 +60,7 @@ export interface Offer { kind: 'radio'; deadline: number; accepted: boolean; lea
 export interface Gym { at: number; status: 'pending' | 'prep' | 'done'; grade?: string; score?: number; lines?: string[] }
 
 export interface Game {
-  version: 5; seed: number; rng: number; minute: number; money: number; fame: number;
+  version: 6; seed: number; rng: number; minute: number; money: number; fame: number;
   plan: Plan[]; members: Member[]; objects: Obj[]; fans: Fan[]; staff: Staff[]; litter: { x: number; y: number }[];
   levers: { merchPrice: number; teaPrice: number; signMinutes: number };
   thoughts: Record<string, number>; ledger: { minute: number; label: string; amount: number }[];
@@ -86,19 +87,20 @@ function think(g: Game, f: Fan, t: string) { f.thought = t; g.thoughts[t] = (g.t
 // ----- new game -----
 export function newGame(seed = Math.floor(Math.random() * 1e9)): Game {
   const g: Game = {
-    version: 5, seed, rng: seed, minute: 7 * 60, money: 4000, fame: 20, plan: ['rehearse', 'rehearse', 'rehearse', 'rehearse', 'rehearse', 'signing', 'rest'],
+    version: 6, seed, rng: seed, minute: 7 * 60, money: 4000, fame: 20, plan: ['rehearse', 'rehearse', 'rehearse', 'rehearse', 'rehearse', 'signing', 'rest'],
     members: [], objects: [], fans: [], staff: [], litter: [], levers: { merchPrice: 8, teaPrice: 1, signMinutes: 2 },
     thoughts: {}, ledger: [], subs: [], offer: null, gym: { at: 4 * 1440 + 14 * 60, status: 'pending' }, songs: [], demoCredits: 2,
     stats: { fansToday: 0, fansTotal: 0, signed: 0, merchSold: 0, teaSold: 0 }, over: null, nextId: 1, seenDouble: false, mirrorWarned: false,
   };
-  const people: [string, number, Trait, Role][] = [['Kai', 0xff5fa2, 'wild', 'bad'], ['Jade', 0x52d6ff, 'shy', 'cute'], ['Theo', 0xffd23f, 'sweet', 'cute'], ['Priya', 0x5bff9b, 'brainy', 'quiet']];
+  const people: [string, number, Trait, Role][] = PAPRIKA.map(p => [p.name.split(' ')[0], p.colour, p.trait, p.role]);
+  g.songs = PAPRIKA_SONGS.map((x, i) => ({ id: `song-p${i}`, title: x.title, style: { ...x.style } }));
   people.forEach(([name, colour, trait, role], i) => {
     const b = HOUSE.beds[i];
-    g.members.push({ id: `m${i}`, name, colour, trait, traitKnown: i === 0, role, needs: { sleep: 80, food: 60, fun: 60, privacy: 80 }, stress: 10, split: 0,
+    g.members.push({ id: `m${i}`, name, colour, trait, traitKnown: i === 1, role, needs: { sleep: 80, food: 60, fun: 60, privacy: 80 }, stress: 10, split: 0,
       condition: null, dance: 30 + rand(g) * 20, vocals: 30 + rand(g) * 20, fame: 0, loc: 'house', x: b.x, y: b.y, tx: b.x, ty: b.y, doing: 'Waking up', busy: 0, quit: false });
   });
   g.objects.push({ id: 'o0', type: 'signing', x: 9, y: 3, queue: [], serving: null, timer: 0, seat: null });
-  say(g, 'Ron (A&R)', "Right. Four kids, a church hall and four grand. Get them a school gym show on Friday graded B or better, and keep all four. Don't make me regret this.");
+  say(g, 'Ron (A&R)', "Right. Paprika. Five of them, a church hall and four grand. Get them a school gym show on Friday graded B or better, and keep all five. Don't make me regret this.");
   say(g, 'Ron (A&R)', 'Fans turn up on signing days. Saturday is a signing day. Build them something to spend money on.');
   return g;
 }
@@ -246,7 +248,7 @@ function memberTick(g: Game, m: Member, d: number, h: number, mm: number, plan: 
         return;
       }
     }
-    const i = g.members.indexOf(m), spot = REHEARSAL_SPOTS[i % 4];
+    const i = g.members.indexOf(m), spot = REHEARSAL_SPOTS[i % REHEARSAL_SPOTS.length];
     m.doing = plan === 'signing' ? 'No free table: rehearsing' : 'Rehearsing the routine';
     m.tx = spot.x + Math.sin(g.minute / 7 + i) * 0.4; m.ty = spot.y + Math.cos(g.minute / 9 + i) * 0.3; step(m, 0.1);
     m.dance = clamp(m.dance + 0.012 * (n.sleep > 30 ? 1 : 0.4)); m.vocals = clamp(m.vocals + 0.009);
@@ -258,7 +260,7 @@ function memberTick(g: Game, m: Member, d: number, h: number, mm: number, plan: 
   // at home: free will
   n.privacy = clamp(n.privacy + 0.08);
   if (plan === 'rest' && m.condition === 'keychange' && h >= 12) { m.condition = null; say(g, 'Tannoy', `${m.name} is singing in the right key again.`); }
-  const bed = HOUSE.beds[g.members.indexOf(m) % 4];
+  const bed = HOUSE.beds[g.members.indexOf(m) % HOUSE.beds.length];
   if (m.busy > 0) { m.busy--; }
   let goal: { x: number; y: number; doing: string; act: () => void };
   if (h >= 23 || h < 7 || n.sleep < 20) goal = { ...bed, doing: 'Asleep', act: () => { n.sleep = clamp(n.sleep + 0.22); m.stress = clamp(m.stress - 0.015); } };
@@ -276,7 +278,7 @@ function memberTick(g: Game, m: Member, d: number, h: number, mm: number, plan: 
   if (m.split > 40 && !g.mirrorWarned && m.doing.startsWith('Staring')) { g.mirrorWarned = true; say(g, 'Ron (A&R)', `Is ${m.name}'s reflection... no. Long week. Ignore me.`); }
   if (m.split > 50 && !g.seenDouble && (h >= 23 || h < 3)) { g.seenDouble = true; say(g, 'Tannoy', '…'); say(g, 'Ron (A&R)', `Someone's up in the living room at this hour. Looks like ${m.name}. ${m.name}'s in bed.`); }
   // breaking point
-  if (m.stress >= 100) { m.quit = true; m.loc = 'away'; m.doing = 'Gone. Not answering the phone.'; say(g, 'Tannoy', `${m.name} has left the building.`); say(g, 'Ron (A&R)', 'You lost one. Three-piece boy bands exist. Barely.'); }
+  if (m.stress >= 100) { m.quit = true; m.loc = 'away'; m.doing = 'Gone. Not answering the phone.'; say(g, 'Tannoy', `${m.name} has left the building.`); say(g, 'Ron (A&R)', 'You lost one. Four-piece girl groups exist. Barely.'); }
   for (const k of ['sleep', 'food', 'fun', 'privacy'] as const) if (n[k] < 15) m.stress = clamp(m.stress + 0.02);
 }
 
@@ -414,7 +416,7 @@ export function playGym(g: Game, prep: GymPrep) {
   const s2 = (100 - stress) * 0.15; score += s2; lines.push(`Nerves (stress ${Math.round(stress)}): +${Math.round(s2)}`);
   const s3 = (sleep - 50) * 0.15; score += s3; lines.push(`${sleep < 40 ? 'Yawning through the chorus' : 'Fresh enough'} (sleep ${Math.round(sleep)}): ${s3 >= 0 ? '+' : ''}${Math.round(s3)}`);
   const crowd = Math.min(20, g.fame * 0.35); score += crowd; lines.push(`Their own fans in the gym (fame ${Math.round(g.fame)}): +${Math.round(crowd)}`);
-  if (ms.length < 4) { score -= 10; lines.push('A gap in the line-up where someone used to stand: −10'); }
+  if (ms.length < g.members.length) { score -= 10; lines.push('A gap in the line-up where someone used to stand: −10'); }
   const lead = ms.find(m => m.id === prep.lead);
   if (lead) { const b = (lead.vocals - 40) * 0.3; score += b; lines.push(`${lead.name} takes the lead: ${b >= 0 ? '+' : ''}${Math.round(b)}`); for (const m of ms) if (m !== lead) m.stress = clamp(m.stress + 4); lead.fame += 3; }
   if (prep.outfit === 'edgy') { for (const m of ms) { const b = m.trait === 'wild' ? 4 : m.trait === 'shy' ? -5 : 0; score += b; if (b) lines.push(`${m.name} in the edgy outfit: ${b > 0 ? '+' : ''}${b}`); m.split = clamp(m.split + 5); } }
@@ -440,7 +442,7 @@ function endLevel(g: Game) {
   const letter = sp && sp.split > 25
     ? `A fan letter arrives for ${sp.name}. It describes, in detail, what ${sp.name} watched on TV on Thursday night, from the sofa, in the house. Nobody else was there.`
     : 'A fan letter arrives. It is mostly hearts.';
-  g.over = { won, text: `${won ? 'Level complete.' : 'Level failed.'} School gym: grade ${g.gym.grade ?? 'not played'}. ${kept ? 'All four still in the band.' : 'You lost someone along the way.'} ${g.stats.fansTotal} fans came, ${g.stats.signed} autographs, £${Math.round(g.money)} in the bank.\n\n${letter}` };
+  g.over = { won, text: `${won ? 'Level complete.' : 'Level failed.'} School gym: grade ${g.gym.grade ?? 'not played'}. ${kept ? 'All five still in the band.' : 'You lost someone along the way.'} ${g.stats.fansTotal} fans came, ${g.stats.signed} autographs, £${Math.round(g.money)} in the bank.\n\n${letter}` };
 }
 
 // ----- autoplay hook for the headless test -----

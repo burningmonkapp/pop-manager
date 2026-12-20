@@ -154,7 +154,7 @@ function renderPanel() {
 const bar = (v: number, col: string, title = '') => `<div class="bar" title="${title}"><i style="width:${Math.max(0, Math.min(100, v))}%;background:${col}"></i></div>`;
 const pips = (v: number) => `<span class="pips">${'■'.repeat(Math.round(v / 2))}${'□'.repeat(10 - Math.round(v / 2))}</span> ${v.toFixed(1)}`;
 const actOpts = (sel: string, extra = '') => Object.values(g.acts).map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('') + extra;
-const songLine = (s: Song) => `<b>${esc(s.title)}</b> <span class="small">${esc(s.genre)} · hook ${s.hook} · needs vocals ${s.vocalDemand}, dance ${s.danceDemand} · by ${esc(s.writtenBy)}${s.brandLyric ? ` · contains a ${esc(s.brandLyric)} lyric` : ''}</span>`;
+const songLine = (s: Song) => `<b>${esc(s.title)}</b> <span class="small">${esc(s.genre)} · hook ${s.hook} · needs vocals ${s.vocalDemand}, dance ${s.danceDemand} · by ${esc(s.writtenBy)}${s.brandLyric ? ` · contains a ${esc(s.brandLyric)} lyric` : ''}</span>${s.style?.lyrics ? `<div class="small" style="white-space:pre-line;font-style:italic">${esc(s.style.lyrics)}</div>` : ''}`;
 function demoBits(s: Song) {
   const d = s.demo;
   if (!d) return `<button data-act="desk" data-act-id="${actOfSong(s)}" data-id="${s.id}">✎ Desk</button> <button data-act="demo" data-id="${s.id}" ${g.demoCredits < 1 ? 'disabled' : ''}>Record demo (1 credit)</button>`;
@@ -371,7 +371,7 @@ panel.addEventListener('change', e => {
 // ----- the songwriting desk and the Lyria studio -----
 function openDesk() {
   if (!deskFor) return; const sg = deskFor.songId ? g.songs[deskFor.songId] : null, a = g.acts[deskFor.actId];
-  const st: SongStyle = sg?.style ?? { genre: sg?.genre && sg.genre in GENRES ? sg.genre : 'Bubblegum', mood: 'euphoric', era: 'late 90s', voice: 'mixed group', bpm: 118, subject: '' };
+  const st: SongStyle = sg?.style ?? { genre: sg?.genre && sg.genre in GENRES ? sg.genre : 'Bubblegum', mood: 'euphoric', era: 'late 90s', voice: 'girl band', bpm: 118, subject: '' };
   const sel = (id: string, opts: string[], v: string) => `<select id="${id}">${opts.map(o => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
   modal(`<h2>Songwriting desk${sg ? '' : ': your own song'}</h2><p class="small">${sg ? `${esc(sg.writtenBy)} wrote the hook. You decide what it's called and how it sounds.` : `One idea a week. Your hooks are honest but amateur.`} For ${esc(a.name)}.</p>
     <div class="row">Title <input id="dk-title" maxlength="40" value="${esc(sg?.title ?? '')}" placeholder="e.g. Bus Stop Heart" style="flex:1"></div>
@@ -379,9 +379,10 @@ function openDesk() {
     <div class="row">Era ${sel('dk-era', Object.keys(ERAS), st.era)} Voice ${sel('dk-voice', Object.keys(VOICES), st.voice)}</div>
     <div class="row">Tempo <input id="dk-bpm" type="number" min="60" max="180" value="${st.bpm}" style="width:70px"> BPM</div>
     <div class="row" style="flex-direction:column;align-items:stretch">What's it about? <input id="dk-subj" maxlength="140" value="${esc(st.subject)}" placeholder="missing the last bus home after a school disco"></div>
+    <div class="row" style="flex-direction:column;align-items:stretch">Your lines (the chorus; the studio writes the rest) <textarea id="dk-lyr" maxlength="400" rows="3">${esc(st.lyrics ?? '')}</textarea></div>
     <p class="small">No real artists, song titles or lyrics: the studio refuses them.</p><details><summary class="small">What gets sent to the studio</summary><p class="small" id="dk-prompt"></p></details>
     <div id="dk-err" class="negv"></div><div class="row"><button id="dk-save">Save</button> <button class="on" id="dk-demo" ${g.demoCredits < 1 ? 'disabled' : ''}>Save and record a demo (1 credit)</button> <button id="dk-close">Close</button></div>`);
-  const read = (): SongStyle => ({ genre: ($('#dk-genre') as HTMLSelectElement).value, mood: ($('#dk-mood') as HTMLSelectElement).value, era: ($('#dk-era') as HTMLSelectElement).value, voice: ($('#dk-voice') as HTMLSelectElement).value, bpm: Number(($('#dk-bpm') as HTMLInputElement).value), subject: ($('#dk-subj') as HTMLInputElement).value });
+  const read = (): SongStyle => ({ genre: ($('#dk-genre') as HTMLSelectElement).value, mood: ($('#dk-mood') as HTMLSelectElement).value, era: ($('#dk-era') as HTMLSelectElement).value, voice: ($('#dk-voice') as HTMLSelectElement).value, bpm: Number(($('#dk-bpm') as HTMLInputElement).value), subject: ($('#dk-subj') as HTMLInputElement).value, lyrics: ($('#dk-lyr') as HTMLTextAreaElement).value });
   const upd = () => { const e = validateStyle(read()); $('#dk-prompt').textContent = e ? `(${e})` : buildPrompt(read()); }; $('#modalCard').querySelectorAll('input,select').forEach(x => x.addEventListener('input', upd)); upd();
   const commit = (): Song | null => {
     const style = read(), title = ($('#dk-title') as HTMLInputElement).value.trim(), e = !title ? 'Give it a title.' : validateStyle(style);

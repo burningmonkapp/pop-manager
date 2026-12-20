@@ -3,6 +3,8 @@
 import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { drawPerson, lookFromId, type Face, type Pose } from '../shared/sprites';
 import type { Look } from '../shared/look';
+import { MEMBERS as PAPRIKA, BAND_COLOUR } from '../shared/paprika';
+import { floor, quad, box, wallAlongX, wallAlongY, mirror, radiator, speaker, bin, fence, fenceY, tree, hedge, minibus, bed, toilet, bath, counter, fridge, table, rug, tv, sofa, lamp, plant, salonChair } from '../shared/iso-art';
 import { HALL, HOUSE, OBJ, canBuild, type Game, type Member, type ObjType } from '../sim/world';
 
 const TW = 64, TH = 32, WALL = 30;
@@ -72,43 +74,50 @@ export class Scenes {
 
   private drawHall() {
     const g = new Graphics(), H = HALL, b = H.building, r = H.rehearsal, c = H.carpark;
-    for (let y = 0; y < H.h; y++) for (let x = 0; x < H.w; x++) {
-      const inB = x < b.x1 && y < b.y1, inR = x < r.x1 && y < r.y1, inC = x >= c.x0 && y >= c.y0;
-      tile(g, x, y, inR ? ((x + y) % 2 ? 0x8a5a3c : 0x7d5236) : inB ? ((x + y) % 2 ? 0x6b6f86 : 0x62667c) : inC ? 0x4a4a52 : ((x + y) % 2 ? 0x3f7a3a : 0x3a7236));
-    }
-    for (let x = c.x0; x < c.x1; x++) { const a = iso(x + 0.5, c.y0 + 2.5); g.rect(a.x - 1, a.y - 6, 2, 12).fill(0xdddddd); }
-    backWalls(g, b.x0, b.y0, b.x1, b.y1, 0xb9a27a, WALL * 1.4);
-    block(g, r.x1 - 0.1, r.y0, 0.1, r.y1 - 0.6, 18, 0xa9926a); block(g, r.x0, r.y1 - 0.1, r.x1 - 0.6, 0.1, 18, 0xa9926a);
-    // the church window and the rehearsal mirror
-    const wnd = iso(3.5, 0); g.roundRect(wnd.x - 12, wnd.y - 38, 24, 28, 10).fill(0x7ac7ff).stroke({ width: 3, color: 0x5a4630 });
-    const mir = iso(0, 2); g.rect(mir.x - 4, mir.y - 34, 8, 26).fill(0xcfe8ff);
-    // bus stop and coach bay
-    const bs = iso(H.busStop.x, H.busStop.y); g.rect(bs.x - 2, bs.y - 30, 4, 30).fill(0xffd23f);
-    const cb = iso(H.coach.x, H.coach.y); g.roundRect(cb.x - 34, cb.y - 26, 68, 22, 6).fill(0xff9f1c).stroke({ width: 2, color: 0x1b1430 });
+    floor(g, -3, -3, H.w + 6, H.h + 6, 'grass', 0x4c9a45, undefined, 1);
+    floor(g, b.x0, b.y0, b.x1, b.y1, 'parquet', 0xc49a6c, undefined, 2);
+    floor(g, r.x0, r.y0, r.x1, r.y1, 'wood', 0x9c6b3e, undefined, 3);
+    floor(g, c.x0, c.y0, c.x1 - c.x0, c.y1 - c.y0, 'tarmac', 0x45454f, undefined, 4);
+    for (let x = c.x0; x <= c.x1; x++) quad(g, x - 0.02, c.y0 + 0.2, 0.04, 2.2, 0xf1f1f1);
+    floor(g, b.x0, b.y1, b.x1 + 2, 1, 'paving', 0xbdb8c8, undefined, 5);
+    wallAlongX(g, 0, b.x0, b.x1, 0xd9cba8, { h: 56, kind: 'brick', windows: [0.8, 5.4], posters: [{ at: 4.3, colour: 0x2a9d8f }] });
+    wallAlongY(g, 0, b.y0, b.y1, 0xd9cba8, { h: 56, kind: 'brick', windows: [4.4] });
+    // the church window: a pointed arch of coloured glass
+    const w = iso(3.1, 0); g.poly([w.x - 4, w.y - 22, w.x + 18, w.y - 11, w.x + 18, w.y - 44, w.x + 7, w.y - 56, w.x - 4, w.y - 54]).fill(0x7ac7ff).stroke({ width: 3, color: 0x5a4630 });
+    g.poly([w.x - 2, w.y - 30, w.x + 8, w.y - 25, w.x + 8, w.y - 48, w.x - 2, w.y - 52]).fill(0xff9fc8); g.poly([w.x + 8, w.y - 25, w.x + 16, w.y - 21, w.x + 16, w.y - 43, w.x + 8, w.y - 48]).fill(0xffd23f);
+    box(g, r.x1 - 0.1, r.y0, 0.1, r.y1 - 0.6, 22, 0xb9a27a); box(g, r.x0, r.y1 - 0.1, r.x1 - 0.6, 0.1, 22, 0xb9a27a);
+    mirror(g, 0.04, 1.2, 'y', 24); mirror(g, 0.04, 2.1, 'y', 24); radiator(g, 4.6, 0.05); radiator(g, 0.05, 4.4);
+    speaker(g, 3.4, 0.2); bin(g, 6.5, 5.5);
+    for (let k = 0; k < 4; k++) box(g, 6.3, 0.2, 0.45, 0.45, 4, 0xc0392b, k * 5); // stacked hall chairs
+    fence(g, -1, 16, 11, 0x2b2d42); fenceY(g, 16, -1, 11, 0x2b2d42);
+    tree(g, 16.8, 1.5); tree(g, 16.8, 5); tree(g, -1.6, 8.5); tree(g, 5, 12); hedge(g, 7.2, -0.6, 8, 0.4);
+    const bs = iso(H.busStop.x, H.busStop.y); g.rect(bs.x - 2, bs.y - 40, 4, 40).fill(0x2b2d42); g.roundRect(bs.x - 13, bs.y - 50, 26, 13, 3).fill(0xffd23f).stroke({ width: 1, color: 0x1b1430 });
+    minibus(g, H.coach.x - 1.8, H.coach.y - 0.5, 0xff9f1c);
     this.roots.hall.addChild(g);
-    const t1 = label('REHEARSAL ROOM', 10); const p1 = iso(2, 2.4); t1.position.set(p1.x, p1.y); this.roots.hall.addChild(t1);
-    const t2 = label('ST MARY’S CHURCH HALL', 11, 0xffe6a7); const p2 = iso(5.6, 4.6); t2.position.set(p2.x, p2.y); this.roots.hall.addChild(t2);
+    const t1 = label('REHEARSAL ROOM', 10); const p1 = iso(2, 3.6); t1.position.set(p1.x, p1.y); this.roots.hall.addChild(t1);
+    const t2 = label('ST MARY’S CHURCH HALL', 11, 0xffe6a7); const p2 = iso(5.6, 5.4); t2.position.set(p2.x, p2.y); this.roots.hall.addChild(t2);
     const t3 = label('MINIBUS', 9, 0xffd23f); t3.position.set(bs.x, bs.y + 10); this.roots.hall.addChild(t3);
-    const t4 = label('COACH BAY · FANS', 9, 0xffbf69); t4.position.set(cb.x, cb.y + 12); this.roots.hall.addChild(t4);
+    const cb = iso(H.coach.x, H.coach.y); const t4 = label('COACH BAY · FANS', 9, 0xffbf69); t4.position.set(cb.x, cb.y + 18); this.roots.hall.addChild(t4);
   }
 
   private drawHouse() {
     const g = new Graphics(), H = HOUSE;
-    for (let y = 0; y < H.h; y++) for (let x = 0; x < H.w; x++) {
-      const bed = x < 5 && y < 4, bath = x >= 5 && x < 7 && y < 3, kit = x >= 7 && y < 4;
-      tile(g, x, y, bed ? 0x6d5a8c : bath ? 0xbfd7df : kit ? ((x + y) % 2 ? 0xe6dcc8 : 0xd6ccb6) : 0x8a6a4a);
-    }
-    backWalls(g, 0, 0, H.w, H.h, 0xd8b4a0, WALL * 1.3);
-    block(g, 5, 0, 0.08, 3, 22, 0xc8a490); block(g, 7, 0, 0.08, 4, 22, 0xc8a490); block(g, 0, 4, 4.3, 0.08, 22, 0xc8a490); block(g, 5, 3, 0.08, 1, 22, 0xc8a490);
-    H.beds.forEach(b => block(g, b.x - 0.45, b.y - 0.35, 0.9, 0.7, 10, 0x9d8df1));
-    block(g, H.fridge.x - 0.3, H.fridge.y - 0.3, 0.6, 0.6, 34, 0xf1f1f1); block(g, H.table.x - 0.5, H.table.y - 0.4, 1, 0.8, 12, 0x8b5e3c);
-    block(g, H.sofa.x - 1, H.sofa.y - 0.35, 2, 0.7, 12, 0xd65a5a); block(g, H.tv.x - 0.5, H.tv.y - 0.15, 1, 0.3, 20, 0x222222);
-    block(g, H.radio.x - 0.25, H.radio.y - 0.2, 0.5, 0.4, 10, 0xff9f1c);
-    const m = iso(H.mirror.x, 0); g.rect(m.x - 9, m.y - 40, 18, 26).fill(0xdff3ff).stroke({ width: 2, color: 0x8a8a8a });
+    floor(g, -3, -3, H.w + 6, H.h + 6, 'grass', 0x4c9a45, undefined, 7);
+    floor(g, 0, 0, 5, 4, 'carpet', 0x7d6b9e, undefined, 8); floor(g, 5, 0, 2, 3, 'checker', 0xffffff, 0x9fc9dd, 9); floor(g, 5, 3, 2, 1, 'wood', 0x9c6b3e, undefined, 10);
+    floor(g, 7, 0, 3, 4, 'checker', 0xf1f1f1, 0x333344, 11); floor(g, 0, 4, 10, 4, 'carpet', 0x7a9e7e, undefined, 12);
+    wallAlongX(g, 0, 0, H.w, 0xe8d5b0, { h: 48, kind: 'paper', windows: [1.4, 8.2], posters: [{ at: 3.4, colour: BAND_COLOUR }] });
+    wallAlongY(g, 0, 0, H.h, 0xe8d5b0, { h: 48, kind: 'paper', windows: [5.6] });
+    box(g, 5, 0, 0.08, 3, 22, 0xd8c5a0); box(g, 7, 0, 0.08, 4, 22, 0xd8c5a0); box(g, 0, 4, 4.3, 0.08, 22, 0xd8c5a0); box(g, 5, 3, 0.08, 1, 22, 0xd8c5a0);
+    H.beds.forEach((b, i) => bed(g, b.x - 0.45, b.y - 0.6, PAPRIKA[i]?.colour ?? 0x9d8df1, false));
+    mirror(g, H.mirror.x - 0.3, 0.04, 'x'); toilet(g, 6.3, 0.2); bath(g, 5.15, 1.3);
+    counter(g, 7.2, 0.15, 1.1, false); fridge(g, H.fridge.x - 0.3, H.fridge.y - 0.65); table(g, H.table.x - 0.5, H.table.y - 0.35, 1.0, 0.7, 0x8b5e3c, 2);
+    rug(g, 1.2, 4.9, 2.6, 1.0, 0xc0392b); tv(g, H.tv.x - 0.5, H.tv.y - 0.35, true); sofa(g, H.sofa.x - 1.4, H.sofa.y - 0.35, 2.8, 0xd65a5a);
+    box(g, H.radio.x - 0.25, H.radio.y - 0.2, 0.5, 0.35, 9, 0xff9f1c); lamp(g, 4.4, 6.2); plant(g, 0.3, 7.3, true); plant(g, 6.0, 4.3); radiator(g, 0.05, 1.6);
+    const d = iso(H.door.x, 8); void d;
     this.roots.house.addChild(g);
     const lab = (t: string, x: number, y: number) => { const l = label(t, 9, 0xffffff); const p = iso(x, y); l.position.set(p.x, p.y); l.alpha = 0.8; this.roots.house.addChild(l); };
-    lab('BEDROOM', 2.4, 3.4); lab('BATH', 6, 2.4); lab('KITCHEN', 8.5, 3.4); lab('LIVING ROOM', 5, 6.8);
-    const r = label('📻', 14); const rp = iso(H.radio.x, H.radio.y); r.position.set(rp.x, rp.y - 22); this.roots.house.addChild(r);
+    lab('BEDROOM', 2.4, 3.6); lab('BATH', 6, 2.6); lab('KITCHEN', 8.5, 3.6); lab('LIVING ROOM', 6.5, 7.4);
+    const r = label('📻', 13); const rp = iso(H.radio.x, H.radio.y); r.position.set(rp.x, rp.y - 20); this.roots.house.addChild(r);
   }
 
   private drawObjects(g: Game) {
@@ -117,10 +126,14 @@ export class Scenes {
     this.objLayer.removeChildren().forEach(c => c.destroy({ children: true }));
     for (const o of [...g.objects].sort((a, b) => a.x + a.y - b.x - b.y)) {
       const c = new Container(); const gr = new Graphics(); const d = OBJ[o.type];
-      tile(gr, o.x, o.y, shade(d.colour, 0.45));
-      block(gr, o.x + 0.15, o.y + 0.15, 0.7, 0.7, o.type === 'loo' ? 34 : o.type === 'bin' ? 10 : 16, d.colour);
+      if (o.type === 'signing') { table(gr, o.x + 0.1, o.y + 0.2, 0.8, 0.45, 0xf1f1f1); box(gr, o.x + 0.35, o.y + 0.02, 0.3, 0.2, 10, 0xc0392b); quad(gr, o.x + 0.3, o.y + 0.3, 0.3, 0.1, 0xff5fa2); }
+      else if (o.type === 'merch') { box(gr, o.x + 0.05, o.y + 0.15, 0.9, 0.6, 14, 0x9b5de5); for (let k = 0; k < 4; k++) box(gr, o.x + 0.05 + k * 0.225, o.y + 0.1, 0.225, 0.7, 2, k % 2 ? 0xffffff : 0xff5fa2, 30); box(gr, o.x + 0.1, o.y + 0.15, 0.06, 0.06, 30, 0x666666); box(gr, o.x + 0.84, o.y + 0.15, 0.06, 0.06, 30, 0x666666); }
+      else if (o.type === 'tea') { table(gr, o.x + 0.15, o.y + 0.2, 0.7, 0.5, 0xf1f1f1); box(gr, o.x + 0.35, o.y + 0.3, 0.3, 0.3, 14, 0xc7b13a, 11); }
+      else if (o.type === 'loo') { box(gr, o.x + 0.15, o.y + 0.15, 0.7, 0.7, 40, 0x2a7fd4); box(gr, o.x + 0.3, o.y + 0.84, 0.4, 0.02, 30, 0x1d5fa0); }
+      else if (o.type === 'bin') bin(gr, o.x + 0.38, o.y + 0.38);
+      else if (o.type === 'salon') { salonChair(gr, o.x + 0.25, o.y + 0.3); mirror(gr, o.x + 0.2, o.y + 0.05, 'x', 14); }
       c.addChild(gr);
-      const ic = label(d.icon, 16); const p = iso(o.x + 0.5, o.y + 0.5); ic.position.set(p.x, p.y - (o.type === 'loo' ? 44 : 28)); c.addChild(ic);
+      const ic = label(d.icon, 16); const p = iso(o.x + 0.5, o.y + 0.5); ic.position.set(p.x, p.y - (o.type === 'loo' ? 54 : o.type === 'merch' ? 46 : 32)); ic.style.fontSize = 13; c.addChild(ic);
       c.eventMode = 'static'; c.cursor = 'pointer'; c.on('pointertap', e => { if (this.buildType) return; e.stopPropagation(); this.onPick('obj', o.id); });
       this.objLayer.addChild(c);
     }
@@ -131,10 +144,11 @@ export class Scenes {
     let c = this.figures.get(id);
     if (!c) {
       c = new Container(); c.eventMode = 'static'; c.cursor = 'pointer'; c.on('pointertap', e => { e.stopPropagation(); onTap(); });
-      const sh = new Graphics().ellipse(0, 0, small ? 7 : 10, small ? 3 : 4).fill({ color: 0, alpha: 0.35 });
-      const b = new Sprite(); b.label = 'body'; b.anchor.set(0.5, 1); b.scale.set(small ? 1.6 : 2.2);
+      const sh = new Graphics().ellipse(0, 0, small ? 5 : 8, small ? 2.5 : 3.5).fill({ color: 0, alpha: 0.35 });
+      const b = new Sprite(); b.label = 'body'; b.anchor.set(0.5, 1); b.scale.set(small ? 1.15 : 1.55);
       c.addChild(sh, b); this.figures.set(id, c); this.dyn[place].addChild(c);
-      (c as Container & { look?: Look }).look = { ...lookFromId(id.replace(/-(refl|double)$/, '')), ...(small ? {} : { top: col }) };
+      const base = id.replace(/-(refl|double)$/, ''), preset = /^m\d$/.test(base) ? PAPRIKA[Number(base.slice(1))]?.look : undefined;
+      (c as Container & { look?: Look }).look = preset ?? { ...lookFromId(base), ...(small ? {} : { top: col }) };
     }
     if (c.parent !== this.dyn[place]) this.dyn[place].addChild(c);
     return c;

@@ -2,6 +2,7 @@
 // and each act's house below it, cut away Theme Hospital style. People are blocky pixel sprites.
 import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { drawPerson, lookFromId, type Face, type Pose } from '../shared/sprites';
+import { floor, quad, box, wallAlongX, wallAlongY, desk, filing, plant, fence, fenceY, minibus, lampPost, tree, hedge, rug, tv, sofa, lamp, counter, fridge, table, sink, mirror, bath, toilet, radiator, bench, bed, phone, foam, mixingDesk, speaker, mic, barre, salonChair, bin, shade as shadeC, type FloorKind } from '../shared/iso-art';
 import { ROOMS, type RoomType } from './content';
 import { canPlaceRoom, mood, type Label, type Member } from './sim';
 
@@ -16,15 +17,6 @@ function tile(g: Graphics, x: number, y: number, fill: number, w = 1, h = 1) {
   const a = iso(x, y), b = iso(x + w, y), c = iso(x + w, y + h), d = iso(x, y + h);
   g.poly([a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y]).fill(fill);
 }
-function grid(g: Graphics, x0: number, y0: number, w: number, h: number, a: number, b: number) { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) tile(g, x, y, (x + y) % 2 ? a : b); }
-function wallX(g: Graphics, x: number, y0: number, y1: number, col: number, h = WALL) { const a = iso(x, y0), b = iso(x, y1); g.poly([a.x, a.y, b.x, b.y, b.x, b.y - h, a.x, a.y - h]).fill(shade(col, 0.75)); }
-function wallY(g: Graphics, y: number, x0: number, x1: number, col: number, h = WALL) { const a = iso(x0, y), b = iso(x1, y); g.poly([a.x, a.y, b.x, b.y, b.x, b.y - h, a.x, a.y - h]).fill(shade(col, 0.95)); }
-function block(g: Graphics, x: number, y: number, w: number, d: number, h: number, col: number) {
-  const p = (px: number, py: number, pz = 0) => { const q = iso(px, py); return [q.x, q.y - pz]; };
-  g.poly([...p(x, y + d), ...p(x + w, y + d), ...p(x + w, y + d, h), ...p(x, y + d, h)]).fill(shade(col, 0.7));
-  g.poly([...p(x + w, y), ...p(x + w, y + d), ...p(x + w, y + d, h), ...p(x + w, y, h)]).fill(shade(col, 0.85));
-  g.poly([...p(x, y, h), ...p(x + w, y, h), ...p(x + w, y + d, h), ...p(x, y + d, h)]).fill(col);
-}
 
 /** Where a sim spot is on the map, for member `i` of an act living in house `house`. */
 export function spotXY(g: Label, where: string, house: number, i: number): { x: number; y: number; region: string } | null {
@@ -33,11 +25,11 @@ export function spotXY(g: Label, where: string, house: number, i: number): { x: 
   if (zone === 'home') {
     const at = (x: number, y: number) => ({ x: hx + x, y: hy + y, region: `h${house}` });
     switch (part) {
-      case 'bed': return at(0.9 + (j % 3) * 1.5, 5.4 + Math.floor(j / 3) * 1.7);
-      case 'kitchen': return at(6.6 + (j % 2) * 1.0, 2.0 + Math.floor(j / 2) * 0.7);
-      case 'sofa': return at(1.0 + (j % 3) * 1.0, 2.7 + Math.floor(j / 3) * 0.6);
+      case 'bed': return at(0.9 + (j % 3) * 1.5, 5.45 + Math.floor(j / 3) * 1.7);
+      case 'kitchen': return at(6.65 + (j % 2) * 1.5, 2.2 + Math.floor(j / 2) * 0.55);
+      case 'sofa': return at(1.1 + (j % 3) * 0.9, 2.95 + Math.floor(j / 3) * 0.9);
       case 'phone': return at(5.5, 1.2 + j * 0.15);
-      case 'bathroom': return at(7.0 + (j % 2) * 0.7, 5.6 + Math.floor(j / 2) * 0.4);
+      case 'bathroom': return at(7.55 + (j % 2) * 0.45, 4.75 + Math.floor(j / 2) * 0.45);
       case 'garden': return at(2 + j * 1.1, 9.0);
       default: return at(5.5, 0.6);
     }
@@ -133,40 +125,43 @@ export class LabelView {
 
   private drawStatic() {
     const g = this.staticG;
-    // grass everywhere
-    grid(g, -2, -2, MAP_W + 4, MAP_H + 4, 0x3f7a3a, 0x3a7236);
-    // label lot: warehouse floor, back walls, gate and office
-    grid(g, 0, 0, 16, 12, 0x4b4566, 0x45405f);
-    tile(g, 13, 9, 0xb9aee0, 3, 3); tile(g, 11, 10, 0xffd23f, 2, 2);
-    wallY(g, 0, 0, 16, 0x8a7fb5, WALL * 1.4); wallX(g, 0, 0, 12, 0x8a7fb5, WALL * 1.4);
-    const sign = iso(7, 0); g.roundRect(sign.x - 70, sign.y - 44, 140, 24, 4).fill(0xff5fa2);
-    // road and pavements
-    for (let x = -2; x < MAP_W + 2; x++) { tile(g, x, 12.5, 0x9a9aa6, 1, 0.9); tile(g, x, 13.4, 0x3d3d46, 1, 1.4); tile(g, x, 14.8, 0x9a9aa6, 1, 0.9); }
-    for (let x = 0; x < MAP_W; x += 2) tile(g, x + 0.2, 14.0, 0xf1f1f1, 0.8, 0.12);
-    const bus = iso(MAP_W - 1, 14); g.rect(bus.x - 2, bus.y - 34, 4, 34).fill(0xffd23f); g.roundRect(bus.x - 14, bus.y - 46, 28, 14, 3).fill(0xffd23f);
-    // houses: floors, rooms, back walls
+    floor(g, -3, -3, MAP_W + 6, MAP_H + 6, 'grass', 0x4c9a45, undefined, 1);
+    // the label: a converted warehouse
+    floor(g, 0, 0, 16, 12, 'concrete', 0x9c98ab, undefined, 2);
+    floor(g, 13, 9, 3, 3, 'paving', 0xc9c3d8, undefined, 3); floor(g, 11, 10, 2, 2, 'lino', 0xe9d8a6, undefined, 4);
+    wallAlongX(g, 0, 0, 16, 0xa0705a, { h: 50, kind: 'brick', windows: [2, 5, 9.5, 12.5] });
+    wallAlongY(g, 0, 0, 12, 0xa0705a, { h: 50, kind: 'brick', windows: [3, 8] });
+    const sign = iso(7, 0); g.roundRect(sign.x - 76, sign.y - 74, 152, 26, 5).fill(0xff5fa2).stroke({ width: 2, color: 0x1b1430 });
+    desk(g, 11.2, 10.3); filing(g, 12.3, 10.1); plant(g, 10.4, 11.4);
+    fence(g, 0, 12.9, 12); fenceY(g, 16, 9, 12);
+    // the street
+    floor(g, -3, 12, MAP_W + 6, 1, 'paving', 0xbdb8c8, undefined, 5); floor(g, -3, 13, MAP_W + 6, 2, 'tarmac', 0x45454f, undefined, 6); floor(g, -3, 15, MAP_W + 6, 1, 'paving', 0xbdb8c8, undefined, 7);
+    for (let x = -2; x < MAP_W + 2; x += 2) quad(g, x + 0.2, 13.96, 0.9, 0.08, 0xf1f1f1);
+    const bus = iso(MAP_W - 1, 15.4); g.rect(bus.x - 2, bus.y - 40, 4, 40).fill(0x2b2d42); g.roundRect(bus.x - 14, bus.y - 52, 28, 14, 3).fill(0xffd23f).stroke({ width: 1, color: 0x1b1430 });
+    minibus(g, 18.5, 13.05);
+    for (const x of [3, 11.5, 22.5, 31]) lampPost(g, x, 12.15);
+    for (const x of [10.5, 21.5, 32.5]) tree(g, x, 15.6);
+    tree(g, -1.5, 5); tree(g, 17.5, 3); tree(g, 19, 8); tree(g, 24, 4); tree(g, 28, 9); tree(g, 31, 2); hedge(g, 17, 10.6, 14, 0.5);
+    // the houses on Elm Terrace
+    const papers = [0xe8d5b0, 0xe8b4c8, 0xb8e0c8];
     for (let i = 0; i < 3; i++) {
-      const x0 = HOUSE_X(i), y0 = HOUSE_Y;
-      grid(g, x0, y0, 5, 4, 0x8a6a4a, 0x80623f); // living
-      grid(g, x0 + 5, y0, 1, 4, 0x7a5a3a, 0x7a5a3a); // hall
-      grid(g, x0 + 6, y0, 3, 4, 0xe6dcc8, 0xd6ccb6); // kitchen
-      grid(g, x0, y0 + 4, 5, 4, 0x6d5a8c, 0x655383); // bedroom
-      grid(g, x0 + 5, y0 + 4, 4, 4, 0xbfd7df, 0xb3cbd3); // bathroom
-      grid(g, x0, y0 + 8, 9, 2, 0x4c9a45, 0x468f40); // garden
-      wallY(g, y0, x0, x0 + 9, 0xd8b4a0); wallX(g, x0, y0, y0 + 8, 0xd8b4a0);
-      block(g, x0 + 5, y0 + 4, 4, 0.08, 16, 0xc8a490); block(g, x0, y0 + 4, 4.2, 0.08, 16, 0xc8a490); block(g, x0 + 5, y0 + 4, 0.08, 4, 16, 0xc8a490);
-      block(g, x0 + 4.95, y0, 0.08, 3, 16, 0xc8a490);
-      // fixed furniture: TV, sofa, table, mirror, bench
-      block(g, x0 + 0.8, y0 + 0.5, 2.4, 0.3, 18, 0x222222); block(g, x0 + 0.6, y0 + 2.9, 2.8, 0.7, 10, 0xd65a5a);
-      block(g, x0 + 6.6, y0 + 1.8, 1.6, 1.0, 10, 0x8b5e3c); block(g, x0 + 8.2, y0 + 0.2, 0.6, 0.6, 30, 0xf1f1f1);
-      block(g, x0 + 8.4, y0 + 4.3, 0.4, 0.12, 30, 0xdff3ff); block(g, x0 + 5.3, y0 + 6.6, 0.9, 1.2, 8, 0xffffff);
-      block(g, x0 + 3, y0 + 9.2, 3, 0.4, 6, 0x8b5e3c);
-      const d = iso(x0 + 5.5, y0); g.rect(d.x - 7, d.y - 28, 14, 26).fill(0x6b3f1f);
+      const x0 = HOUSE_X(i), y0 = HOUSE_Y, wp = papers[i];
+      floor(g, x0, y0, 5, 4, 'carpet', 0x7a9e7e, undefined, 10 + i); floor(g, x0 + 5, y0, 1, 4, 'wood', 0x9c6b3e, undefined, 20 + i);
+      floor(g, x0 + 6, y0, 3, 4, 'checker', 0xf1f1f1, 0x333344, 30 + i); floor(g, x0, y0 + 4, 5, 4, 'carpet', 0x7d6b9e, undefined, 40 + i);
+      floor(g, x0 + 5, y0 + 4, 4, 4, 'checker', 0xffffff, 0x9fc9dd, 50 + i); floor(g, x0, y0 + 8, 9, 2, 'grass', 0x5aa64f, undefined, 60 + i);
+      wallAlongX(g, y0, x0, x0 + 9, wp, { h: 44, kind: 'paper', windows: [1.4, 7.2], doors: [5.15], posters: [{ at: 3.3, colour: 0xe63946 }] });
+      wallAlongY(g, x0, y0, y0 + 8, wp, { h: 44, kind: 'paper', windows: [5.5] });
+      box(g, x0 + 5, y0 + 4, 4, 0.08, 18, shadeC(wp, 0.9)); box(g, x0, y0 + 4, 4.2, 0.08, 18, shadeC(wp, 0.9)); box(g, x0 + 5, y0 + 4, 0.08, 4, 18, shadeC(wp, 0.9)); box(g, x0 + 4.95, y0, 0.08, 3, 18, shadeC(wp, 0.9));
+      fenceY(g, x0 + 9, y0 + 8, y0 + 10, 0x8b5e3c); fence(g, x0, x0 + 9, y0 + 10, 0x8b5e3c);
+      rug(g, x0 + 0.8, y0 + 1.4, 2.6, 1.0, 0xc0392b); tv(g, x0 + 1.3, y0 + 0.2, true); sofa(g, x0 + 0.6, y0 + 2.45, 2.8, 0xd65a5a); plant(g, x0 + 4.2, y0 + 0.3); lamp(g, x0 + 3.8, y0 + 2.6);
+      counter(g, x0 + 6.1, y0 + 0.15, 1.9, false); fridge(g, x0 + 8.25, y0 + 0.15); table(g, x0 + 6.95, y0 + 2.0, 0.9, 0.7, 0x8b5e3c, 0);
+      sink(g, x0 + 5.3, y0 + 4.15); mirror(g, x0 + 7.4, y0 + 4.1, 'x'); bath(g, x0 + 5.2, y0 + 5.9); toilet(g, x0 + 8.3, y0 + 6.9); radiator(g, x0 + 0.3, y0 + 4.12);
+      bench(g, x0 + 3, y0 + 9.1); plant(g, x0 + 0.4, y0 + 9.3, true); plant(g, x0 + 8.2, y0 + 8.3, true);
     }
     // text
     const put = (t: string, x: number, y: number, size = 11, col = 0xffffff) => { const l = label(t, size, col); const p = iso(x, y); l.position.set(p.x, p.y); this.labels.addChild(l); return l; };
-    const sl = label('THE LABEL', 13, 0x1b1430); sl.style.stroke = { color: 0xff5fa2, width: 0 }; const sp = iso(7, 0); sl.position.set(sp.x, sp.y - 32); this.labels.addChild(sl);
-    put('FRONT GATE · FANS', 14.5, 10.5, 9, 0x1b1430); put('OFFICE', 12, 11, 9, 0x1b1430); put('ELM TERRACE', 17, 14, 12, 0xffd23f); put('BUS STOP', MAP_W - 1, 15, 9, 0xffd23f);
+    const sl = label('THE LABEL', 14, 0x1b1430); sl.style.stroke = { color: 0xff5fa2, width: 0 }; const sp = iso(7, 0); sl.position.set(sp.x, sp.y - 61); this.labels.addChild(sl);
+    put('FRONT GATE · FANS', 14.5, 10.5, 9, 0x1b1430); put('OFFICE', 12, 11.2, 9, 0x1b1430); put('ELM TERRACE', 17, 14, 12, 0xffd23f); put('BUS STOP', MAP_W - 1, 15.8, 9, 0xffd23f);
   }
 
   private drawRooms(g: Label) {
@@ -174,33 +169,36 @@ export class LabelView {
     if (sig === this.roomSig) return; this.roomSig = sig; const G = this.roomsG; G.clear();
     for (const l of this.labels.children.filter(c => c.label === 'room')) l.destroy();
     for (const r of g.rooms) {
-      const d = ROOMS[r.type]; tile(G, r.x, r.y, shade(d.colour, 0.55), r.w, r.h);
-      for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if ((x + y) % 2) tile(G, x, y, shade(d.colour, 0.6));
-      block(G, r.x, r.y, r.w, 0.12, 20, d.colour); block(G, r.x, r.y, 0.12, r.h, 20, d.colour);
-      if (r.type === 'vocal') block(G, r.x + r.w - 0.8, r.y + 0.3, 0.2, 0.2, 26, 0x222222);
-      if (r.type === 'dance') block(G, r.x + 0.2, r.y + 0.15, r.w - 0.4, 0.06, 28, 0xdff3ff);
-      if (r.type === 'canteen') block(G, r.x + 0.5, r.y + 0.6, r.w - 1, 0.7, 10, 0x8b5e3c);
-      if (r.type === 'pr') { block(G, r.x + 0.4, r.y + 0.4, 0.9, 0.5, 12, 0x5a4630); block(G, r.x + 1.7, r.y + 0.4, 0.9, 0.5, 12, 0x5a4630); }
-      if (r.type === 'styling') block(G, r.x + 0.3, r.y + 0.2, 0.5, 0.1, 26, 0xdff3ff);
-      const l = label(d.name.toUpperCase(), 10); l.label = 'room'; const p = iso(r.x + r.w / 2, r.y + r.h / 2); l.position.set(p.x, p.y); this.labels.addChild(l);
+      const d = ROOMS[r.type], wc = shadeC(d.colour, 0.9);
+      const fk: Record<RoomType, [FloorKind, number, number?]> = { vocal: ['carpet', 0x34345a], dance: ['parquet', 0xc49a6c], styling: ['checker', 0xf7c8dc, 0xffffff], pr: ['carpet', 0x3f7d5c], canteen: ['checker', 0xf1e3b8, 0xd96c3c] };
+      floor(G, r.x, r.y, r.w, r.h, fk[r.type][0], fk[r.type][1], fk[r.type][2], r.x * 13 + r.y);
+      wallAlongX(G, r.y, r.x, r.x + r.w, wc, { h: 26, kind: r.type === 'vocal' ? 'panel' : r.type === 'canteen' ? 'tile' : 'paper' }); wallAlongY(G, r.x, r.y, r.y + r.h, wc, { h: 26, kind: r.type === 'vocal' ? 'panel' : 'paper' });
+      if (r.type === 'vocal') { foam(G, r.x + 0.2, r.x + r.w - 0.2, r.y + 0.02); mixingDesk(G, r.x + 0.3, r.y + 0.3); speaker(G, r.x + r.w - 0.5, r.y + 0.2); mic(G, r.x + r.w * 0.55, r.y + r.h * 0.6); mic(G, r.x + r.w * 0.3, r.y + r.h * 0.75); }
+      if (r.type === 'dance') { for (let a = r.x + 0.2; a < r.x + r.w - 0.6; a += 0.7) mirror(G, a, r.y + 0.03, 'x', 14); barre(G, r.x + 0.2, r.x + r.w - 0.2, r.y); speaker(G, r.x + 0.1, r.y + r.h - 0.5); speaker(G, r.x + r.w - 0.45, r.y + r.h - 0.5); }
+      if (r.type === 'styling') { salonChair(G, r.x + 0.4, r.y + 0.5); salonChair(G, r.x + 1.6, r.y + 0.5); mirror(G, r.x + 0.4, r.y + 0.03, 'x', 14); mirror(G, r.x + 1.6, r.y + 0.03, 'x', 14); plant(G, r.x + r.w - 0.4, r.y + 0.2); }
+      if (r.type === 'pr') { desk(G, r.x + 0.3, r.y + 0.3); desk(G, r.x + 1.6, r.y + 0.3); filing(G, r.x + r.w - 0.5, r.y + r.h - 0.5); plant(G, r.x + 0.1, r.y + r.h - 0.4); }
+      if (r.type === 'canteen') { counter(G, r.x + 0.2, r.y + 0.1, r.w - 0.4, true); table(G, r.x + 0.6, r.y + 1.0, 0.8, 0.6, 0xf1f1f1, 2); bin(G, r.x + r.w - 0.35, r.y + r.h - 0.35); }
+      const l = label(d.name.toUpperCase(), 10); l.label = 'room'; const p = iso(r.x + r.w / 2, r.y + r.h); l.position.set(p.x, p.y - 4); this.labels.addChild(l);
     }
   }
   private drawHouses(g: Label) {
     const acts = Object.values(g.acts);
-    const sig = acts.map(a => `${a.house}${a.name}${a.houseItems.join('')}${a.memberIds.length}`).join('|');
+    const sig = acts.map(a => `${a.house}${a.name}${a.houseItems.join('')}${a.memberIds.length}${a.colour}`).join('|');
     if (sig === this.houseSig) return; this.houseSig = sig; const G = this.houseG; G.clear();
     for (const l of this.labels.children.filter(c => c.label === 'house')) l.destroy();
     for (let i = 0; i < 3; i++) {
       const a = acts.find(x => x.house === i), x0 = HOUSE_X(i), y0 = HOUSE_Y;
       const t = label(a ? `${14 + i * 2} ELM TERRACE · ${a.name.toUpperCase()}` : `${14 + i * 2} · TO LET: SIGN AN ACT`, 10, a ? a.colour : 0xff9f1c); t.label = 'house';
-      const p = iso(x0 + 4.5, y0 - 0.9); t.position.set(p.x, p.y - 30); this.labels.addChild(t);
-      if (!a) { tile(G, x0, y0, 0x2a2340, 9, 10); for (let k = 0; k < 4; k++) block(G, x0 + 1 + k * 2, y0 + 3 + (k % 2) * 3, 1.2, 1.2, 12, 0x8b6b4a); const q = iso(x0 + 5.5, y0 + 0.4); G.rect(q.x - 2, q.y - 46, 4, 40).fill(0x6b4f3a); G.rect(q.x - 26, q.y - 60, 52, 20).fill(0xff9f1c); continue; }
-      const n = Math.max(4, a.memberIds.length), beds = a.houseItems.includes('beds');
-      for (let j = 0; j < n; j++) block(G, x0 + 0.45 + (j % 3) * 1.5, y0 + 4.9 + Math.floor(j / 3) * 1.7, 1.0, 0.75, beds ? 10 : 4, beds ? 0x9d8df1 : 0xcfc8b8);
-      if (a.houseItems.includes('console')) block(G, x0 + 1.6, y0 + 0.9, 0.6, 0.3, 6, 0x111111);
-      if (a.houseItems.includes('landline')) block(G, x0 + 5.3, y0 + 0.9, 0.35, 0.25, 12, 0xff9f1c);
-      if (a.houseItems.includes('kitchen')) block(G, x0 + 6.1, y0 + 0.2, 1.9, 0.5, 14, 0x52d6ff);
+      const p = iso(x0 + 4.5, y0 - 0.9); t.position.set(p.x, p.y - 40); this.labels.addChild(t);
+      if (!a) { quad(G, x0, y0, 9, 10, 0x2a2340, 0.85); for (let k = 0; k < 4; k++) box(G, x0 + 1 + k * 2, y0 + 3 + (k % 2) * 3, 1.2, 1.2, 12, 0x8b6b4a); const q = iso(x0 + 5.5, y0 + 0.4); G.rect(q.x - 2, q.y - 46, 4, 40).fill(0x6b4f3a); G.rect(q.x - 26, q.y - 60, 52, 20).fill(0xff9f1c).stroke({ width: 1, color: 0x1b1430 }); continue; }
+      const n = Math.max(4, a.memberIds.length), fancy = a.houseItems.includes('beds');
+      for (let j = 0; j < n; j++) bed(G, x0 + 0.45 + (j % 3) * 1.5, y0 + 4.75 + Math.floor(j / 3) * 1.7, a.colour, fancy);
+      if (a.houseItems.includes('console')) box(G, x0 + 2.0, y0 + 0.75, 0.4, 0.25, 3, 0x111111);
+      phone(G, x0 + 5.3, y0 + 0.85, a.houseItems.includes('landline'));
+      if (a.houseItems.includes('kitchen')) counter(G, x0 + 6.1, y0 + 0.15, 1.9, true);
       if (a.houseItems.includes('lock')) { const q = iso(x0 + 5.2, y0 + 4.6); G.rect(q.x - 3, q.y - 18, 6, 6).fill(0xffd23f); }
+      // the band's poster on their own living room wall
+      const pp = [...[x0 + 3.3, y0], ...[x0 + 3.8, y0]]; void pp;
     }
   }
 
@@ -212,7 +210,7 @@ export class LabelView {
   private sprite(id: string, onTap?: () => void) {
     let c = this.sprites.get(id);
     if (!c) {
-      c = new Container(); const shadow = new Graphics().ellipse(0, 0, 10, 4).fill({ color: 0, alpha: 0.3 }); const s = new Sprite(); s.label = 'body'; s.anchor.set(0.5, 1); s.scale.set(2.2);
+      c = new Container(); const shadow = new Graphics().ellipse(0, 0, 8, 3.5).fill({ color: 0, alpha: 0.3 }); const s = new Sprite(); s.label = 'body'; s.anchor.set(0.5, 1); s.scale.set(1.55);
       c.addChild(shadow, s);
       if (onTap) {
         c.eventMode = 'static'; c.cursor = 'grab';
@@ -268,7 +266,7 @@ export class LabelView {
       const c = this.sprite(id, () => this.onPick('member', id)); const body = c.getChildByLabel('body') as Sprite;
       body.texture = this.tex(id, m.look, pose, face); body.rotation = asleep ? -Math.PI / 2 : 0; body.y = asleep ? -4 : 0;
       const carried = this.carry?.moved && this.carry.id === id;
-      if (carried) { body.texture = this.tex(id, m.look, Math.floor(now / 120) % 2 ? 'cheer' : 'stand', 'sad'); body.rotation = Math.sin(now / 90) * 0.25; body.y = 0; const q = iso(this.carry!.x, this.carry!.y); c.position.set(q.x, q.y - 34); c.zIndex = 1e6; this.overhead(c, m, a.colour, false); return; }
+      if (carried) { body.texture = this.tex(id, m.look, Math.floor(now / 120) % 2 ? 'cheer' : 'stand', 'sad'); body.rotation = Math.sin(now / 90) * 0.25; body.y = 0; const q = iso(this.carry!.x, this.carry!.y); c.position.set(q.x, q.y - 26); c.zIndex = 1e6; this.overhead(c, m, a.colour, false); return; }
       const p = iso(w.x, w.y), bob = !moving && /Rehears/.test(m.doing) ? Math.abs(Math.sin(now / 140 + w.x * 3)) * 8 : 0;
       c.position.set(p.x, p.y - bob); c.zIndex = p.y;
       this.overhead(c, m, a.colour, asleep);
@@ -298,15 +296,15 @@ export class LabelView {
       const p = iso(f.x, f.y); c.position.set(p.x, p.y - (atGate ? Math.abs(Math.sin(now / 120 + f.x * 5)) * 6 : 0)); c.zIndex = p.y;
     }
     for (const [id, c] of this.sprites) if (!seen.has(id)) { c.destroy({ children: true }); this.sprites.delete(id); }
-    if (this.bubble) { const c = this.sprites.get(this.bubble.id); if (!c || now > this.bubble.until) { this.bubble.t.destroy({ children: true }); this.bubble = null; } else { const gp = c.getGlobalPosition(); this.bubble.t.position.set(gp.x, gp.y - 56 * this.world.scale.x); } }
+    if (this.bubble) { const c = this.sprites.get(this.bubble.id); if (!c || now > this.bubble.until) { this.bubble.t.destroy({ children: true }); this.bubble = null; } else { const gp = c.getGlobalPosition(); this.bubble.t.position.set(gp.x, gp.y - 42 * this.world.scale.x); } }
   }
   private overhead(c: Container, m: Member, colour: number, asleep: boolean) {
     let tag = c.getChildByLabel('tag') as Text | null, icon = c.getChildByLabel('icon') as Text | null;
     const name = m.name.split(' ')[0];
-    if (!tag) { tag = label(name, 9, colour); tag.label = 'tag'; tag.position.set(0, 9); c.addChild(tag); }
-    tag.style.fontSize = this.selected === m.id ? 12 : 9; tag.text = this.selected === m.id ? `▶ ${name}` : name;
+    if (!tag) { tag = label(name, 8, colour); tag.label = 'tag'; tag.position.set(0, 8); c.addChild(tag); }
+    tag.style.fontSize = this.selected === m.id ? 11 : 8; tag.visible = this.selected === m.id || this.world.scale.x > 0.9; tag.text = this.selected === m.id ? `▶ ${name}` : name;
     const ic = asleep ? 'z' : m.stress > 75 ? '!!' : m.want ? '?' : m.moodlets.some(x => x.v >= 15) ? '♥' : '';
-    if (!icon) { icon = label('', 13, 0xffd23f); icon.label = 'icon'; icon.position.set(0, -58); c.addChild(icon); }
+    if (!icon) { icon = label('', 12, 0xffd23f); icon.label = 'icon'; icon.position.set(0, -44); c.addChild(icon); }
     icon.text = ic; icon.style.fill = ic === '!!' ? 0xff4d6d : ic === '♥' ? 0xff5fa2 : ic === 'z' ? 0x52d6ff : 0xffd23f;
   }
   say(id: string, text: string) {
