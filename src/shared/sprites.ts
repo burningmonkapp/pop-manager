@@ -59,6 +59,14 @@ export function drawPerson(look: Look, pose: Pose, face: Face, placard?: number)
     case 'cap': px(INK, 3, 0, 8, 1); px(top === '#ffffff' ? '#e63946' : topD, 3, 1, 8, 2); px(INK, 9, 3, 4, 1); px(hair, 4, 3, 1, 2); px(hair, 9, 3, 1, 1); break;
   }
   if (look.extra === 'headphones') { px(INK, 3, 0, 8, 1); px('#333333', 2, 3, 2, 3); px('#333333', 10, 3, 2, 3); }
+  // outfits: pattern over the plain clothes
+  const o = look.outfit ?? 'plain', legTop = sit ? 17 : 15;
+  if (o === 'tracksuit') { px('#ffffff', 3, 9, 1, 6); px('#ffffff', 10, 9, 1, 6); px('#ffffff', 4, legTop, 1, 3); px('#ffffff', 9, legTop, 1, 3); px('#ffffff', 6, 9, 2, 1); }
+  if (o === 'sequins') { for (const [sx, sy] of [[4, 10], [6, 11], [8, 10], [5, 13], [9, 12], [7, 14], [4, 16], [9, 17]]) px((sx + sy) % 2 ? '#ffffff' : '#ff8fc8', sx, sy, 1, 1); }
+  if (o === 'leather') { px('#9aa0a6', 7, 9, 1, 6); for (const sx of [4, 9]) px('#c0c0c0', sx, 10, 1, 1); px('#111111', 3, legTop + (sit ? 2 : 4) - 1, 3, 2); px('#111111', 8, legTop + (sit ? 2 : 4) - 1, 3, 2); }
+  if (o === 'hoodie') { px(topD, 3, 8, 8, 2); px('#ffffff', 6, 11, 1, 2); px('#ffffff', 8, 11, 1, 2); px(topD, 4, 13, 6, 1); }
+  if (o === 'carnival') { for (let i = 0; i < 5; i++) px(['#ff5fa2', '#ffd23f', '#52d6ff', '#5bff9b', '#e63946'][i], 3 + i * 2, -1 + (i % 2), 1, 3); px('#ffd23f', 4, 1, 6, 1); px('#ffd23f', 3, 14, 8, 1); for (let i = 0; i < 4; i++) px('#ffffff', 4 + i * 2, 12, 1, 1); }
+  if (o === 'denim') { px('#a8c8e8', 6, 9, 1, 6); px('#a8c8e8', 3, 12, 8, 1); }
   return c;
 }
 

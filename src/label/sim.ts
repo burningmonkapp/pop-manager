@@ -7,7 +7,7 @@ import {
   type Attr, type Need, type Role, type Trait, type Activity, type RoomType, type HouseItem, type ContractKind, type WantKey,
   type Demand, type VenueKey, type CareKind,
 } from './content';
-import { randomLook, type Look } from '../shared/look';
+import { randomLook, dress, type Look, type Wardrobe } from '../shared/look';
 import { BAND, BAND_COLOUR, MEMBERS as PAPRIKA, SONGS as PAPRIKA_SONGS } from '../shared/paprika';
 import type { SongStyle } from '../shared/song';
 import { initSeasons, seasonWeekEnd, maybeCrisis, resolveCrisis, makeTabloid, personaPosts, type SeasonState, type Crisis, type Tabloid } from './seasons';
@@ -25,7 +25,7 @@ export interface Member {
 export interface Act {
   id: string; name: string; colour: number; house: number; memberIds: string[]; fame: number; fans: number; songIds: string[]; recordedIds: string[];
   recording: { songId: string; progress: number; ghostVocals: boolean } | null; schedule: Activity[]; brandIds: string[]; authenticity: number;
-  atCamp: boolean; leadId: string | null; rel: Record<string, number>; tension: number; houseItems: HouseItem[]; gigTake: number;
+  atCamp: boolean; leadId: string | null; rel: Record<string, number>; tension: number; houseItems: HouseItem[]; gigTake: number; wardrobe?: Wardrobe;
 }
 export interface Song {
   id: string; title: string; genre: string; hook: number; vocalDemand: number; danceDemand: number; shelfLife: number; writtenBy: string;
@@ -68,6 +68,7 @@ export type { Crisis, Tabloid, SeasonState };
 /** Bring older saves up to date. */
 export function migrate(g: Label): Label {
   const r = rngOf(g);
+  for (const a of Object.values(g.acts)) a.wardrobe ??= 'own';
   g.artCredits ??= 4; g.art ??= {}; g.artStyle ??= 'anime'; g.prevChart ??= []; g.boothBrokenUntil ??= 0; g.weekEvents ??= []; g.crisis ??= null; g.tabloid ??= null; g.lastCrisisResult ??= '';
   if (!g.season) { initSeasons(g, () => r.next()); const lab: Label = g; lab.season.n = Math.min(4, Math.floor((g.week - 1) / 13) + 1); }
   save(g, r); return g;
@@ -134,7 +135,7 @@ export function newSong(g: Label, r: Rng, level: number, writer?: string): Song 
 function newAct(g: Label, name: string): Act {
   const n = Object.keys(g.acts).length;
   const a: Act = { id: nid(g, 'a'), name, colour: ACT_COLOURS[n % ACT_COLOURS.length], house: n, memberIds: [], fame: 5, fans: 500, songIds: [], recordedIds: [], recording: null,
-    schedule: DEFAULT_SCHEDULE.slice(), brandIds: [], authenticity: 80, atCamp: false, leadId: null, rel: {}, tension: 0, houseItems: [], gigTake: 0 };
+    schedule: DEFAULT_SCHEDULE.slice(), brandIds: [], authenticity: 80, atCamp: false, leadId: null, rel: {}, tension: 0, houseItems: [], gigTake: 0, wardrobe: 'own' };
   g.acts[a.id] = a; return a;
 }
 
@@ -415,6 +416,7 @@ function memberPerf(g: Label, m: Member, v: VenueKey, prep: Prep, phase: number,
   if (m.needs.sleep < 30) p -= 3; if (m.stress > 70) p -= 2;
   if (prep.outfit === 'edgy') p += m.trait === 'wild' || m.role === 'bad' ? 1.5 : m.trait === 'shy' ? -2.5 : 0;
   if (prep.outfit === 'brand') p -= m.needs.control < 40 ? 1 : 0;
+  const a0 = m.actId ? g.acts[m.actId] : null; p += wardrobeBonus(a0?.wardrobe ?? 'own', v, m.trait);
   const song = prep.songId ? g.songs[prep.songId] : null;
   if (song) p -= Math.max(0, song.vocalDemand - m.attrs.vocals) * 0.15 + Math.max(0, song.danceDemand - m.attrs.dance) * 0.12;
   if (mood(m) > 70) p += 0.8; if (mood(m) < 30) p -= 1;
@@ -831,6 +833,7 @@ function weekEnd(g: Label): string[] {
   if (g.week % 6 === 0) { for (let i = 0; i < 3; i++) g.auditionPool.push(newMember(g, r, r.int(6, 15))); if (g.auditionPool.length > 12) g.auditionPool.splice(0, g.auditionPool.length - 12); }
   g.eventHours = [r.int(10, 160), r.int(10, 160)];
   out.push(...personaPosts(g, () => r.next()));
+  wardrobeWeek(g);
   g.tabloid = makeTabloid(g, () => r.next(), g.weekEvents); g.weekEvents = [];
   out.push(...seasonWeekEnd(g, () => r.next()));
   out.forEach(t => g.log.push(`Week ${g.week}: ${t}`));
@@ -896,4 +899,42 @@ export function shout(g: Label, id: string): string {
   m.hurryUntil = absHour(g) + 4; m.stress = clamp(m.stress + 6); m.resentment = clamp(m.resentment + 2); moodlet(g, m, 'Shouted at', -8, 12);
   const lines = ['"Alright! Alright!"', '"I AM working."', '"…"', '"Don\'t shout at me."', '"Fine."'];
   return lines[Math.floor(Math.random() * lines.length)];
+}
+
+// ----- the wardrobe -----
+const VENUE_FIT: Record<Wardrobe, Partial<Record<VenueKey, number>>> = {
+  own: { radio: 0.5 }, matching: { school: 1.5, tv: 0.5 }, glam: { tv: 1.5, arena: 2, xmas: 1.5 }, street: { radio: 1, school: 0.5 }, carnival: { festival: 2, tv: 0.5 }, metal: { festival: 1.5, arena: 0.5 },
+};
+const HATES: Record<Wardrobe, Trait[]> = { own: [], matching: ['wild'], glam: ['brainy'], street: [], carnival: ['shy'], metal: ['shy', 'sweet'] };
+const LOVES: Record<Wardrobe, Trait[]> = { own: [], matching: ['athletic'], glam: ['sweet'], street: ['wild'], carnival: ['wild', 'athletic'], metal: ['wild'] };
+export function wardrobeBonus(w: Wardrobe, v: VenueKey, t: Trait) { return (VENUE_FIT[w][v] ?? 0) + (LOVES[w].includes(t) ? 1 : 0) - (HATES[w].includes(t) ? 1.5 : 0); }
+/** What a member looks like today: their own look, dressed by the act's wardrobe. */
+export function looksNow(g: Label, m: Member): Look { const a = m.actId ? g.acts[m.actId] : null; return a ? dress(m.look, a.wardrobe ?? 'own', a.colour) : m.look; }
+export function setWardrobe(g: Label, actId: string, w: Wardrobe): string | null {
+  const a = g.acts[actId]; if (!a || a.wardrobe === w) return null;
+  const cost = hasRoom(g, 'styling') ? 500 : 2500; if (g.money < cost) return "You can't afford the stylist.";
+  a.wardrobe = w; pay(g, `Stylist: ${a.name} in ${w === 'own' ? 'their own clothes' : w}`, -cost, 'staff', a.id);
+  for (const m of membersOf(g, a)) {
+    if (HATES[w].includes(m.trait)) { m.stress = clamp(m.stress + 6); m.resentment = clamp(m.resentment + 3); moodlet(g, m, `Made to wear ${w === 'metal' ? 'leather' : w}`, -10, 120); story(m, g, `Put in ${w === 'own' ? 'their own clothes' : w} by the label. Hated it.`); }
+    else if (LOVES[w].includes(m.trait) || w === 'own') moodlet(g, m, w === 'own' ? 'Wearing my own clothes' : 'Love the new look', 8, 96);
+    m.needs.control = clamp(m.needs.control + (w === 'own' ? 10 : -5));
+  }
+  return null;
+}
+/** The stylist on one person: hair and colours. Free with a styling room. Fulfils a "new look" want, otherwise they may mind. */
+export function restyle(g: Label, id: string, patch: Partial<Look>): string | null {
+  const m = g.members[id]; if (!m) return 'Gone.';
+  const cost = hasRoom(g, 'styling') ? 0 : 300; if (g.money < cost) return "You can't afford it.";
+  const hairChanged = (patch.style && patch.style !== m.look.style) || (patch.hair !== undefined && patch.hair !== m.look.hair);
+  m.look = { ...m.look, ...patch }; if (cost) pay(g, `Stylist: ${m.name}`, -cost, 'staff', m.actId ?? undefined);
+  if (m.want?.key === 'haircut') fulfil(g, m, 'haircut');
+  else if (hairChanged && m.trait !== 'sweet') { m.needs.control = clamp(m.needs.control - 8); moodlet(g, m, 'They changed my hair without asking', -6, 72); }
+  return null;
+}
+/** Weekly drift from the wardrobe: costume pushes the public self away; own clothes pull it back. */
+function wardrobeWeek(g: Label) {
+  for (const a of Object.values(g.acts)) for (const m of membersOf(g, a)) {
+    if ((a.wardrobe ?? 'own') === 'own') { m.split = clamp(m.split - 1.2); a.authenticity = clamp(a.authenticity + 0.1); }
+    else { m.split = clamp(m.split + (HATES[a.wardrobe!].includes(m.trait) ? 1.5 : 0.6)); m.attrs.looks = clamp(m.attrs.looks + 0.05, 1, 20); }
+  }
 }

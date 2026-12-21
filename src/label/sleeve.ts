@@ -1,6 +1,6 @@
 // Album sleeves, generated: the band as pixel figures, a title, a palette from the genre, and any brand the deal put on it.
 import { drawPerson } from '../shared/sprites';
-import type { Album, Label } from './sim';
+import { looksNow, type Album, type Label } from './sim';
 
 const PALETTES: Record<string, [string, string, string]> = {
   'Bubblegum': ['#ff9ad5', '#ffe066', '#ffffff'], 'Ballad': ['#1d3557', '#a8dadc', '#f1faee'], 'Dance-pop': ['#7b2ff7', '#f107a3', '#ffffff'],
@@ -23,7 +23,7 @@ export function drawSleeve(g: Label, al: Album, size = 600): HTMLCanvasElement {
   order.forEach((m, i) => {
     const n = order.length, slot = size * 0.9 / Math.max(1, n), base = Math.min(slot / 14 * 0.92, size * 0.02), isLead = m.id === lead, sc = base * (isLead ? 1.15 : 1), w = 14 * sc, h = 22 * sc;
     const cx = size / 2 + (i - (n - 1) / 2) * slot;
-    const spr = drawPerson(m.look, isLead ? 'stand' : r() < 0.3 ? 'cheer' : 'stand', 'ok');
+    const spr = drawPerson(looksNow(g, m), isLead ? 'stand' : r() < 0.3 ? 'cheer' : 'stand', 'ok');
     x.drawImage(spr, cx - w / 2, size * 0.93 - h + (isLead ? 10 : 0), w, h);
   });
   if (!order.length) { x.fillStyle = ink; x.globalAlpha = 0.3; x.fillRect(size * 0.3, size * 0.45, size * 0.4, size * 0.45); x.globalAlpha = 1; }

@@ -6,6 +6,7 @@ import {
 import { GENRES, MOODS, ERAS, VOICES, validateStyle, type SongStyle } from './shared/song';
 import { sfx, unlock } from './ui/sound';
 import { MEMBERS as PAPRIKA } from './shared/paprika';
+import { WARDROBES, type Wardrobe } from './shared/look';
 
 const SAVE = 'pop-manager-l1';
 const $ = <T extends HTMLElement>(s: string) => document.querySelector(s) as T;
@@ -17,7 +18,7 @@ let speed = 1, tab = 'band', selected = g.members[0].id, lastSubs = g.subs.lengt
 let lastMerch = g.stats.merchSold, lastTea = g.stats.teaSold, modalOpen = false;
 const player = (() => { try { let p = localStorage.getItem('pop-player'); if (!p) { p = crypto.randomUUID().replace(/-/g, '').slice(0, 16); localStorage.setItem('pop-player', p); } return p; } catch { return 'anon'; } })();
 
-function load(): Game | null { try { const s = localStorage.getItem(SAVE); const x = s && JSON.parse(s); return x?.version === 6 ? x : null; } catch { return null; } }
+function load(): Game | null { try { const s = localStorage.getItem(SAVE); const x = s && JSON.parse(s); if (x?.version === 6) { x.wardrobe ??= 'own'; return x; } return null; } catch { return null; } }
 function save() { try { localStorage.setItem(SAVE, JSON.stringify(g)); } catch { /* storage full or blocked */ } }
 
 const scenes = new Scenes();
@@ -113,7 +114,7 @@ const bar = (v: number, col: string) => `<div class="bar"><i style="width:${Math
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 const tabs: Record<string, () => string> = {
   band() {
-    let s = `<h3>The band</h3><p class="hint">Click a member in either place to select them. Evenings at home are when you can talk to them. The public self bar is how far the person fans see has come away from the person in the house.</p>`;
+    let s = `<h3>The band</h3><div class="row">Wardrobe <select data-act="wardrobe">${(Object.keys(WARDROBES) as Wardrobe[]).map(w => `<option value="${w}" ${g.wardrobe === w ? 'selected' : ''}>${WARDROBES[w].name}</option>`).join('')}</select></div><p class="small">${esc(WARDROBES[g.wardrobe].blurb)} What they wear also changes the school gym score: some of them love a look, some of them hate it.</p><p class="hint">Click a member in either place to select them. Evenings at home are when you can talk to them. The public self bar is how far the person fans see has come away from the person in the house.</p>`;
     for (const m of g.members) {
       const where = m.quit ? 'Gone' : m.loc === 'house' ? '🏠 House' : m.loc === 'hall' ? '⛪ Hall' : '🚐 Away';
       const dis = dissonance(m);
@@ -203,7 +204,7 @@ panel.addEventListener('click', e => {
   const act = b.dataset.act, id = b.dataset.id ?? '';
   sfx.click();
   if (act === 'talk') flash(talk(g, id));
-  if (act === 'goto') { const m = g.members.find(q => q.id === id); selected = id; if (m && m.loc !== 'away') setPlace(m.loc === 'hall' ? 'hall' : 'house'); }
+  if (act === 'goto') { const m = g.members.find(q => q.id === id); selected = id; if (m && m.loc !== 'away') { setPlace(m.loc === 'hall' ? 'hall' : 'house'); requestAnimationFrame(() => scenes.focusOn(id)); if (innerWidth <= 820) $('#stage').scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
   if (act === 'build') { const t = b.dataset.t as ObjType; scenes.buildType = scenes.buildType === t ? null : t; if (scenes.buildType) setPlace('hall'); }
   if (act === 'sell') { sell(g, id); pickedObj = null; }
   if (act === 'hire') { const err = hire(g, b.dataset.t as StaffType); if (err) flash(err); }
@@ -218,6 +219,7 @@ panel.addEventListener('change', e => {
   if (act === 'role') setRole(g, el.dataset.id!, el.value as Role);
   if (act === 'plan') g.plan[Number((el as HTMLSelectElement).dataset.i)] = el.value as Plan;
   if (act === 'lever') (g.levers as Record<string, number>)[el.dataset.k!] = Number(el.value);
+  if (act === 'wardrobe') { g.wardrobe = el.value as Wardrobe; sfx.build(); }
   panelSig = ''; renderPanel();
 });
 panel.addEventListener('input', e => { const el = e.target as HTMLInputElement; if (el.dataset.act === 'lever') { (g.levers as Record<string, number>)[el.dataset.k!] = Number(el.value); panelSig = ''; renderPanel(); } });
@@ -270,7 +272,7 @@ function gymPrep() {
   const ms = g.members.filter(m => !m.quit);
   modal(`<h2>Match day: St Aldhelm's school gym</h2><p>The minibus is outside. 300 children on a sprung floor. Ron is in the car park, smoking.</p>` +
     `<div class="row">Lead vocal <select id="gLead"><option value="">Share it out</option>${ms.map(m => `<option value="${m.id}">${esc(m.name)} (vocals ${Math.round(m.vocals)})</option>`).join('')}</select></div>` +
-    `<div class="row">Outfits <select id="gOutfit"><option value="tracksuits">Matching tracksuits</option><option value="edgy">Edgy (mesh, chains)</option></select></div>` +
+    `<div class="row">Outfits <select id="gOutfit">${(Object.keys(WARDROBES) as Wardrobe[]).map(w => `<option value="${w}" ${g.wardrobe === w ? 'selected' : ''}>${WARDROBES[w].name}</option>`).join('')}</select></div>` +
     `<div class="row">Changing room talk <select id="gTalk"><option value="calm">Calm them down</option><option value="hype">Hype them up</option><option value="threat">Tell them what happens if they fail</option></select></div>` +
     `<p><button id="gGo" class="on">Go on</button></p>`);
   $('#gGo').onclick = () => {
@@ -296,4 +298,5 @@ if (g.over) endModal();
 else if (g.gym.status === 'prep') gymPrep();
 
 setSpeed(1); setPlace('hall'); setTab('band');
+document.querySelectorAll<HTMLButtonElement>('[data-zoom]').forEach(b => b.onclick = () => { const z = b.dataset.zoom; if (z === 'in') scenes.zoomCentre(1.3); else if (z === 'out') scenes.zoomCentre(1 / 1.3); else scenes.resetCam(); });
 requestAnimationFrame(frame);

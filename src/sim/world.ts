@@ -1,3 +1,4 @@
+import type { Wardrobe } from '../shared/look';
 import { MEMBERS as PAPRIKA, SONGS as PAPRIKA_SONGS } from '../shared/paprika';
 // Level 1: The Church Hall. Paprika, five of them, a terraced house and a hired church hall.
 // The sim ticks once per game minute. Pure TypeScript: no rendering in here.
@@ -65,7 +66,7 @@ export interface Game {
   levers: { merchPrice: number; teaPrice: number; signMinutes: number };
   thoughts: Record<string, number>; ledger: { minute: number; label: string; amount: number }[];
   subs: Sub[]; offer: Offer | null; gym: Gym; songs: Song[]; demoCredits: number;
-  stats: { fansToday: number; fansTotal: number; signed: number; merchSold: number; teaSold: number };
+  stats: { fansToday: number; fansTotal: number; signed: number; merchSold: number; teaSold: number }; wardrobe: Wardrobe;
   over: null | { won: boolean; text: string }; nextId: number; seenDouble: boolean; mirrorWarned: boolean;
 }
 
@@ -90,7 +91,7 @@ export function newGame(seed = Math.floor(Math.random() * 1e9)): Game {
     version: 6, seed, rng: seed, minute: 7 * 60, money: 4000, fame: 20, plan: ['rehearse', 'rehearse', 'rehearse', 'rehearse', 'rehearse', 'signing', 'rest'],
     members: [], objects: [], fans: [], staff: [], litter: [], levers: { merchPrice: 8, teaPrice: 1, signMinutes: 2 },
     thoughts: {}, ledger: [], subs: [], offer: null, gym: { at: 4 * 1440 + 14 * 60, status: 'pending' }, songs: [], demoCredits: 2,
-    stats: { fansToday: 0, fansTotal: 0, signed: 0, merchSold: 0, teaSold: 0 }, over: null, nextId: 1, seenDouble: false, mirrorWarned: false,
+    stats: { fansToday: 0, fansTotal: 0, signed: 0, merchSold: 0, teaSold: 0 }, over: null, nextId: 1, seenDouble: false, mirrorWarned: false, wardrobe: 'own',
   };
   const people: [string, number, Trait, Role][] = PAPRIKA.map(p => [p.name.split(' ')[0], p.colour, p.trait, p.role]);
   g.songs = PAPRIKA_SONGS.map((x, i) => ({ id: `song-p${i}`, title: x.title, style: { ...x.style } }));
@@ -268,8 +269,8 @@ function memberTick(g: Game, m: Member, d: number, h: number, mm: number, plan: 
   else if (m.split > 35 && (g.minute + g.members.indexOf(m) * 97) % 240 < 25) goal = { ...HOUSE.mirror, doing: 'Staring into the bathroom mirror', act: () => { m.split = clamp(m.split + 0.01); } };
   else if (n.fun < 60) goal = { ...HOUSE.sofa, doing: 'Watching TV', act: () => { n.fun = clamp(n.fun + 0.4); m.stress = clamp(m.stress - 0.02); } };
   else goal = { x: 5 + Math.sin(g.minute / 30 + bed.x) * 2.5, y: 5.6 + Math.cos(g.minute / 40) * 0.8, doing: 'Hanging about downstairs', act: () => { m.stress = clamp(m.stress - 0.01); } };
-  m.doing = goal.doing; const ox = (g.members.indexOf(m) % 2) * 0.6 - 0.3;
-  m.tx = goal.x + (goal.doing.startsWith('Asleep') ? 0 : ox); m.ty = goal.y;
+  m.doing = goal.doing; const SPREAD = [[-0.5, -0.25], [0.5, -0.25], [0, 0.3], [-0.55, 0.55], [0.55, 0.55]], sp = SPREAD[g.members.indexOf(m) % 5], ox = sp[0];
+  m.tx = goal.x + (goal.doing.startsWith('Asleep') ? 0 : ox); m.ty = goal.y + (goal.doing.startsWith('Asleep') ? 0 : sp[1]);
   if (step(m, 0.08)) goal.act();
   if (goal.doing.startsWith('Eating')) m.busy = Math.max(m.busy, 1);
   m.split = clamp(m.split - (dis === 0 ? 0.006 : 0.001));
@@ -404,7 +405,7 @@ function payday(g: Game) {
 }
 
 // ----- the school gym (match day) -----
-export interface GymPrep { lead: string | null; outfit: 'tracksuits' | 'edgy'; talk: 'calm' | 'hype' | 'threat' }
+export interface GymPrep { lead: string | null; outfit: Wardrobe; talk: 'calm' | 'hype' | 'threat' }
 export function playGym(g: Game, prep: GymPrep) {
   const ms = g.members.filter(m => !m.quit);
   const lines: string[] = [];
@@ -419,7 +420,11 @@ export function playGym(g: Game, prep: GymPrep) {
   if (ms.length < g.members.length) { score -= 10; lines.push('A gap in the line-up where someone used to stand: −10'); }
   const lead = ms.find(m => m.id === prep.lead);
   if (lead) { const b = (lead.vocals - 40) * 0.3; score += b; lines.push(`${lead.name} takes the lead: ${b >= 0 ? '+' : ''}${Math.round(b)}`); for (const m of ms) if (m !== lead) m.stress = clamp(m.stress + 4); lead.fame += 3; }
-  if (prep.outfit === 'edgy') { for (const m of ms) { const b = m.trait === 'wild' ? 4 : m.trait === 'shy' ? -5 : 0; score += b; if (b) lines.push(`${m.name} in the edgy outfit: ${b > 0 ? '+' : ''}${b}`); m.split = clamp(m.split + 5); } }
+  { const fit: Record<Wardrobe, { all: number; loves: string[]; hates: string[]; name: string }> = {
+      own: { all: 0, loves: [], hates: [], name: 'their own clothes' }, matching: { all: 1, loves: ['athletic'], hates: ['wild'], name: 'matching tracksuits' }, glam: { all: 0, loves: ['sweet'], hates: ['brainy'], name: 'glitter' },
+      street: { all: 0, loves: ['wild'], hates: [], name: 'street gear' }, carnival: { all: 1, loves: ['wild', 'athletic'], hates: ['shy'], name: 'carnival feathers' }, metal: { all: 0, loves: ['wild'], hates: ['shy', 'sweet'], name: 'leather' } };
+    const f = fit[prep.outfit];
+    for (const m of ms) { const b = f.all + (f.loves.includes(m.trait) ? 3 : 0) - (f.hates.includes(m.trait) ? 4 : 0); score += b; if (b) lines.push(`${m.name} in ${f.name}: ${b > 0 ? '+' : ''}${b}`); m.split = clamp(m.split + (prep.outfit === 'own' ? -3 : 4)); } }
   if (prep.talk === 'hype') { score += 4; lines.push('Hyped up in the changing room: +4'); }
   if (prep.talk === 'threat') { score += 7; lines.push('You threatened them. Sharp, scared, good: +7'); for (const m of ms) m.stress = clamp(m.stress + 12); }
   for (const m of ms) if (m.condition) { const b = m.condition === 'frosted' ? -3 : -6; score += b; lines.push(`${m.name}: ${CONDITION[m.condition].name}: ${b}`); }
@@ -446,4 +451,4 @@ function endLevel(g: Game) {
 }
 
 // ----- autoplay hook for the headless test -----
-export function runMinutes(g: Game, n: number) { for (let i = 0; i < n && !g.over; i++) { tick(g); if (g.gym.status === 'prep') playGym(g, { lead: g.members[0].id, outfit: 'tracksuits', talk: 'calm' }); } }
+export function runMinutes(g: Game, n: number) { for (let i = 0; i < n && !g.over; i++) { tick(g); if (g.gym.status === 'prep') playGym(g, { lead: g.members[0].id, outfit: g.wardrobe, talk: 'calm' }); } }

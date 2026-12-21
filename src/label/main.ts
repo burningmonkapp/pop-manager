@@ -4,7 +4,7 @@ import {
   buildRoom, sellRoom, buyHouseItem, setSchedule, setRole, setLead, renameAct, sign, startRecording, sendToCamp, writeOwnSong,
   songScore, releaseSingle, albumScore, makeAlbum, releaseAlbum, signBrand, declineBrand, counterBrand, toggleDemand, care, hand,
   bookingBlock, book, matchLabel, liveMatch, defaultPrep, startShow, midShowChoice, finishShow, resolve, royaltyPct, yearSummary,
-  migrate, chooseCrisis, shout, absHour,
+  migrate, chooseCrisis, shout, absHour, looksNow, setWardrobe, restyle,
   type Label, type Member, type Act, type Song, type Prep, type Carry,
 } from './sim';
 import { SEASON_NAMES, goalStatus, seasonWeeks } from './seasons';
@@ -15,6 +15,7 @@ import {
 } from './content';
 import { GENRES, MOODS, ERAS, VOICES, validateStyle, buildPrompt, type SongStyle } from '../shared/song';
 import { drawPerson, type Face } from '../shared/sprites';
+import { WARDROBES, STYLES, HAIRS, TOPS, BOTTOMS, EXTRAS, type Wardrobe, type Look } from '../shared/look';
 import { drawSleeve } from './sleeve';
 import { sfx, unlock } from '../ui/sound';
 
@@ -136,9 +137,9 @@ function stats() {
 // ----- portraits -----
 const portraits = new Map<string, string>();
 function portrait(m: Member, face?: Face, cls = 'portrait') {
-  const f: Face = face ?? (m.stress > 75 ? 'angry' : mood(m) > 66 ? 'happy' : mood(m) < 35 ? 'sad' : 'ok'), key = `${m.id}|${f}`;
+  const lk = looksNow(g, m), f: Face = face ?? (m.stress > 75 ? 'angry' : mood(m) > 66 ? 'happy' : mood(m) < 35 ? 'sad' : 'ok'), key = `${m.id}|${f}|${JSON.stringify(lk)}`;
   let url = portraits.get(key);
-  if (!url) { const s = drawPerson(m.look, 'stand', f); const c = document.createElement('canvas'); c.width = 56; c.height = 88; const x = c.getContext('2d')!; x.imageSmoothingEnabled = false; x.drawImage(s, 0, 0, 56, 88); url = c.toDataURL(); portraits.set(key, url); }
+  if (!url) { const s = drawPerson(lk, 'stand', f); const c = document.createElement('canvas'); c.width = 56; c.height = 88; const x = c.getContext('2d')!; x.imageSmoothingEnabled = false; x.drawImage(s, 0, 0, 56, 88); url = c.toDataURL(); portraits.set(key, url); }
   return `<img class="${cls}" src="${url}" alt="">`;
 }
 
@@ -171,6 +172,7 @@ const TABS_RENDER: Record<string, () => string> = {
       s += `<div class="act-h"><b style="color:${hex(a.colour)}">${esc(a.name)}</b><span class="small">${14 + a.house * 2} Elm Terrace · fame ${a.fame.toFixed(1)} · ${a.fans.toLocaleString('en-GB')} fans</span></div>`;
       s += `<div class="row small">Tension ${bar(a.tension, '#ff4d6d', 'Group tension')} Authenticity ${bar(a.authenticity, '#5bff9b', 'Authenticity')}</div>`;
       s += `<div class="row small">Lead <select data-act="lead" data-act-id="${a.id}"><option value="">No lead (shared vocals)</option>${membersOf(g, a).map(m => `<option value="${m.id}" ${a.leadId === m.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select> <button data-act="rename" data-act-id="${a.id}">Rename</button></div>`;
+      s += `<div class="row small">Wardrobe <select data-act="wardrobe" data-act-id="${a.id}">${(Object.keys(WARDROBES) as Wardrobe[]).map(w => `<option value="${w}" ${(a.wardrobe ?? 'own') === w ? 'selected' : ''}>${WARDROBES[w].name}</option>`).join('')}</select> <span>${esc(WARDROBES[a.wardrobe ?? 'own'].blurb)} Changing it costs ${money(hasRoom(g, 'styling') ? 500 : 2500)}.</span></div>`;
       for (const m of membersOf(g, a)) {
         const slip = m.split > 60 && Math.random() < 0.12;
         s += `<div class="mini ${m.id === selected ? 'sel' : ''}" data-act="select" data-id="${m.id}">${slip ? portrait(m, 'happy') : portrait(m)}<div><b>${slip ? esc(ROLES[m.role].name) : esc(m.name)}</b> <span class="small">${ROLES[m.role].name}${m.want ? ' · <span style="color:#ffe38a">' + esc(m.want.text) + '</span>' : ''}</span>
@@ -184,6 +186,7 @@ const TABS_RENDER: Record<string, () => string> = {
     const a = m.actId ? g.acts[m.actId] : null, md = mood(m);
     let s = `<div class="who">${portrait(m, undefined, 'portrait big')}<div><h3>${esc(m.name)}</h3><div class="small">${m.age} · from ${esc(m.hometown)} · likes ${esc(m.likes)}</div><div class="small">${esc(m.backstory)}</div>
       <div class="small">${a ? `<span style="color:${hex(a.colour)}">${esc(a.name)}</span>` : ''} · ${CONTRACTS_LABEL(m)}</div><div class="thought">“${esc(m.thought)}”</div><div class="doing">${esc(m.doing)}</div></div></div>`;
+    s += `<div class="row"><button data-act="find" data-id="${m.id}">🔍 Find on the map</button></div>`;
     s += `<div class="row">Mood ${bar(md, md > 66 ? '#5bff9b' : md < 35 ? '#ff4d6d' : '#ffd23f')} <b>${Math.round(md)}</b></div>`;
     s += `<div class="mood">${m.moodlets.map(x => `<span class="${x.v >= 0 ? 'p' : 'n'}">${x.v >= 0 ? '+' : ''}${x.v} ${esc(x.text)}</span>`).join('') || '<span>Nothing much happening</span>'}</div>`;
     if (m.want) s += `<div class="want">💭 ${esc(m.want.text)}. <span class="small">Gets a mood boost if it happens in the next ${Math.max(0, m.want.until - ((g.week - 1) * 168 + g.hour))} hours.</span></div>`;
@@ -196,6 +199,11 @@ const TABS_RENDER: Record<string, () => string> = {
     if (a) s += `<h3>People</h3><table>${membersOf(g, a).filter(o => o.id !== m.id).map(o => { const v = rel(a, m.id, o.id); return `<tr><td>${esc(o.name)}</td><td class="n">${relWord(v)} (${Math.round(v)})</td></tr>`; }).join('')}${m.romanceWith && g.members[m.romanceWith] ? `<tr><td colspan=2 class="cond">Secretly seeing ${esc(g.members[m.romanceWith].name)}</td></tr>` : ''}</table>`;
     s += `<h3>Your attention (${g.careTokens} left this week)</h3><div class="row">${(Object.keys(CARE) as CareKind[]).map(k => `<button data-act="care" data-k="${k}" data-id="${m.id}" title="${esc(CARE[k])}" ${g.careTokens < 1 || m.caredThisWeek.includes(k) ? 'disabled' : ''}>${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>`;
     s += `<div class="row small">Hand of god, 3 hours: ${['label:gate', 'label:dance', 'label:vocal', 'home:bed'].map(sp => `<button data-act="hand" data-k="${sp}" data-id="${m.id}">${({ 'label:gate': 'To the fans', 'label:dance': 'Dance studio', 'label:vocal': 'Vocal booth', 'home:bed': 'Send to bed' } as Record<string, string>)[sp]}</button>`).join('')}</div>`;
+    const L = m.look, sw = (k: keyof Look, cols: number[]) => cols.map(c => `<button class="swatch ${L[k] === c ? 'on' : ''}" data-act="restyle" data-id="${m.id}" data-k="${k}" data-v="${c}" style="background:${hex(c)}" title="${hex(c)}"></button>`).join('');
+    s += `<h3>Stylist <span class="small">${hasRoom(g, 'styling') ? 'free with your styling room' : '£300 a change, free with a styling room'}</span></h3>
+      <div class="row small">Hair <select data-act="restyle-sel" data-id="${m.id}" data-k="style">${STYLES.map(x => `<option ${L.style === x ? 'selected' : ''}>${x}</option>`).join('')}</select> Extra <select data-act="restyle-sel" data-id="${m.id}" data-k="extra">${EXTRAS.filter((x, i) => EXTRAS.indexOf(x) === i).map(x => `<option ${L.extra === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+      <div class="row small">Hair colour ${sw('hair', HAIRS)}</div><div class="row small">Top ${sw('top', TOPS)}</div><div class="row small">Bottoms ${sw('bottom', BOTTOMS)}</div>
+      <div class="small">${(m.actId && g.acts[m.actId]?.wardrobe !== 'own') ? `On duty they wear the act's wardrobe (${esc(WARDROBES[g.acts[m.actId!].wardrobe!].name.toLowerCase())}); these are their own clothes.` : 'These are their own clothes, and the act wears its own clothes.'} ${m.want?.key === 'haircut' ? 'They want a new look: this will make their day.' : m.trait === 'sweet' ? '' : 'Change their hair without them asking and they may mind.'}</div>`;
     s += artBlock(`portrait:${m.id}`, 'Publicity portrait', 'Commission a portrait');
     s += `<h3>Story so far</h3><ul class="story">${m.story.map(x => `<li>${esc(x)}</li>`).join('') || '<li>Just arrived.</li>'}</ul>`;
     return s;
@@ -327,6 +335,8 @@ panel.addEventListener('click', e => {
   switch (act) {
     case 'select': selected = id; view.selected = id; setTab('person'); return;
     case 'art': commission(k); return;
+    case 'find': if (!view.focusOn(id)) flash('They are away from Elm Terrace right now.'); else if (innerWidth <= 820) $('#stage').scrollIntoView({ behavior: 'smooth', block: 'start' }); return;
+    case 'restyle': err = restyle(g, id, { [k]: Number(b.dataset.v) } as Partial<Look>); break;
     case 'art-reset': delete g.art[k]; break;
     case 'rename': { const n = prompt('New name for the act', g.acts[actId].name); if (n) renameAct(g, actId, n); break; }
     case 'care': err = care(g, id, k as CareKind); if (!err) view.say(id, k === 'scold' ? '“Fine.”' : k === 'praise' ? '“Really? Thanks.”' : k === 'treat' ? '“Chips!”' : '“…Can I tell you something?”'); break;
@@ -365,6 +375,8 @@ panel.addEventListener('change', e => {
   if ((el as HTMLInputElement).dataset.alpick) { const a = (el as HTMLInputElement).dataset.alpick!; albumDraft[a] = [...panel.querySelectorAll<HTMLInputElement>(`[data-alpick="${a}"]:checked`)].map(x => x.value); }
   if (el.id === 'signTo') selectedAct = el.value;
   if (act === 'artstyle') g.artStyle = el.value as ArtStyle;
+  if (act === 'wardrobe') { const e2 = setWardrobe(g, el.dataset.actId!, el.value as Wardrobe); if (e2) flash(e2); else sfx.build(); }
+  if (act === 'restyle-sel') { const e2 = restyle(g, el.dataset.id!, { [el.dataset.k!]: el.value } as Partial<Look>); if (e2) flash(e2); }
   save(); dirty(); renderPanel();
 });
 
@@ -496,6 +508,7 @@ function endYear() {
 }
 
 setSpeed(1); requestAnimationFrame(frame);
+document.querySelectorAll<HTMLButtonElement>('[data-zoom]').forEach(b => b.onclick = () => { const z = b.dataset.zoom; if (z === 'in') view.zoomCentre(1.3); else if (z === 'out') view.zoomCentre(1 / 1.3); else if (z === 'me' && selected) { if (!view.focusOn(selected)) flash('They are away right now.'); } else view.focus('start'); });
 if (g.yearOver) endYear(); else { const live = liveMatch(g); if (live) showMatch(live.id); else { const first0 = g.inbox.find(i => !i.resolved); if (first0 && g.week === 1 && g.hour < 10) showInbox(first0.id); } }
 void avgAttr; void MOODS;
 
@@ -546,7 +559,7 @@ function drawPaper(t: NonNullable<Label['tabloid']>, img?: HTMLImageElement): HT
   else {
     const people = t.memberId && g.members[t.memberId] ? [g.members[t.memberId]] : t.actId && g.acts[t.actId] ? membersOf(g, g.acts[t.actId]).slice(0, 4) : [];
     x.imageSmoothingEnabled = false; x.fillStyle = '#555'; x.fillRect(px, py, pw, ph);
-    people.forEach((m, i) => { const sc = people.length > 1 ? 6 : 10, w = 14 * sc, h = 22 * sc, cx = px + pw / 2 + (i - (people.length - 1) / 2) * (pw / Math.max(1, people.length)); x.drawImage(drawPerson(m.look, 'walk1', 'sad'), cx - w / 2, py + ph - h - 6, w, h); });
+    people.forEach((m, i) => { const sc = people.length > 1 ? 6 : 10, w = 14 * sc, h = 22 * sc, cx = px + pw / 2 + (i - (people.length - 1) / 2) * (pw / Math.max(1, people.length)); x.drawImage(drawPerson(looksNow(g, m), 'walk1', 'sad'), cx - w / 2, py + ph - h - 6, w, h); });
     const d = x.getImageData(px, py, pw, ph); for (let i = 0; i < d.data.length; i += 4) { const v = (d.data[i] * 0.3 + d.data[i + 1] * 0.59 + d.data[i + 2] * 0.11) + (Math.random() - 0.5) * 26; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; } x.putImageData(d, px, py);
   }
   x.strokeStyle = '#1b1430'; x.lineWidth = 2; x.strokeRect(px, py, pw, ph);
@@ -607,7 +620,7 @@ function artBlock(key: string, title: string, button: string) {
   if (j) return `<div class="doing">The art department is on it (${esc(j.status)})…</div>`;
   return `<div class="row"><button data-act="art" data-k="${key}" ${g.artCredits < 1 ? 'disabled' : ''}>🎨 ${esc(button)} (1 art credit)</button></div>`;
 }
-function refOf(m: Member) { const s = drawPerson(m.look, 'stand', 'ok'), c = document.createElement('canvas'); c.width = 112; c.height = 176; const x = c.getContext('2d')!; x.imageSmoothingEnabled = false; x.drawImage(s, 0, 0, 112, 176); return c.toDataURL('image/png').split(',')[1]; }
+function refOf(m: Member) { const s = drawPerson(looksNow(g, m), 'stand', 'ok'), c = document.createElement('canvas'); c.width = 112; c.height = 176; const x = c.getContext('2d')!; x.imageSmoothingEnabled = false; x.drawImage(s, 0, 0, 112, 176); return c.toDataURL('image/png').split(',')[1]; }
 const describe = (m: Member) => `${first(m)}, aged ${m.age}, "${ROLES[m.role].name.toLowerCase()}", ${m.look.style} hair${m.look.extra !== 'none' ? `, ${m.look.extra}` : ''}`;
 async function commission(key: string) {
   if (g.artCredits < 1 || (g.art[key] && g.art[key].status !== 'failed')) return;

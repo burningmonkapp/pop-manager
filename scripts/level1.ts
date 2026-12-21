@@ -12,7 +12,7 @@ function play(style: 'idle' | 'decent' | 'greedy', seed: number) {
     tick(g);
     if (style !== 'idle' && g.offer && !g.offer.accepted && !g.offer.resolved) acceptOffer(g);
     if (style === 'decent' && !hiredCleaner && g.minute > 2 * 1440) { hire(g, 'cleaner'); hiredCleaner = true; }
-    if (g.gym.status === 'prep') playGym(g, { lead: style === 'idle' ? null : g.members.slice().sort((a, b) => b.vocals - a.vocals)[0].id, outfit: 'tracksuits', talk: style === 'greedy' ? 'threat' : 'hype' });
+    if (g.gym.status === 'prep') playGym(g, { lead: style === 'idle' ? null : g.members.slice().sort((a, b) => b.vocals - a.vocals)[0].id, outfit: 'matching', talk: style === 'greedy' ? 'threat' : 'hype' });
   }
   const ms = g.members;
   return { style, seed, grade: g.gym.grade, score: g.gym.score, money: Math.round(g.money), fame: Math.round(g.fame), fans: g.stats.fansTotal, signed: g.stats.signed, merch: g.stats.merchSold,

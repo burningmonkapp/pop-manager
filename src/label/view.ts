@@ -4,7 +4,7 @@ import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js
 import { drawPerson, lookFromId, type Face, type Pose } from '../shared/sprites';
 import { floor, quad, box, wallAlongX, wallAlongY, desk, filing, plant, fence, fenceY, minibus, lampPost, tree, hedge, rug, tv, sofa, lamp, counter, fridge, table, sink, mirror, bath, toilet, radiator, bench, bed, phone, foam, mixingDesk, speaker, mic, barre, salonChair, bin, shade as shadeC, type FloorKind } from '../shared/iso-art';
 import { ROOMS, type RoomType } from './content';
-import { canPlaceRoom, mood, type Label, type Member } from './sim';
+import { canPlaceRoom, mood, looksNow, type Label, type Member } from './sim';
 
 const TW = 64, TH = 32, WALL = 34;
 export const MAP_W = 34, MAP_H = 26;
@@ -101,11 +101,18 @@ export class LabelView {
       const d = this.drag; this.drag = null; if (d && !d.moved && !this.hitSprite) this.tap(e.global.x, e.global.y); this.hitSprite = false; });
     st.on('pointerupoutside', () => { this.drag = null; });
     this.app.canvas.addEventListener('contextmenu', e => e.preventDefault());
+    // two-finger pinch on phones and tablets
+    const touches = new Map<number, { x: number; y: number }>(); let pinch0 = 0;
+    const cv = this.app.canvas; cv.style.touchAction = 'none';
+    cv.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') touches.set(e.pointerId, { x: e.offsetX, y: e.offsetY }); if (touches.size === 2) { const [a, b] = [...touches.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); this.drag = null; this.carry = null; } });
+    cv.addEventListener('pointermove', e => { if (!touches.has(e.pointerId)) return; touches.set(e.pointerId, { x: e.offsetX, y: e.offsetY }); if (touches.size === 2 && pinch0) { const [a, b] = [...touches.values()], d = Math.hypot(a.x - b.x, a.y - b.y); this.zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, d / pinch0); pinch0 = d; this.drag = null; this.hitSprite = true; } });
+    const end = (e: PointerEvent) => { touches.delete(e.pointerId); if (touches.size < 2) pinch0 = 0; };
+    cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
     this.app.canvas.addEventListener('wheel', e => { e.preventDefault(); this.zoomAt(e.offsetX, e.offsetY, e.deltaY < 0 ? 1.12 : 1 / 1.12); }, { passive: false });
     this.focus('start');
   }
   zoomAt(sx: number, sy: number, f: number) {
-    const s = Math.max(0.35, Math.min(2.2, this.world.scale.x * f)), k = s / this.world.scale.x;
+    const s = Math.max(0.35, Math.min(3.5, this.world.scale.x * f)), k = s / this.world.scale.x;
     this.world.x = sx - (sx - this.world.x) * k; this.world.y = sy - (sy - this.world.y) * k; this.world.scale.set(s);
   }
   /** Centre the camera on the label, a house, or the whole street. */
@@ -203,7 +210,7 @@ export class LabelView {
   }
 
   private tex(id: string, look: Member['look'], pose: Pose, face: Face, placard?: number) {
-    const key = `${id}|${pose}|${face}|${placard ?? ''}`; let t = this.textures.get(key);
+    const key = `${id}|${pose}|${face}|${placard ?? ''}|${JSON.stringify(look)}`; let t = this.textures.get(key);
     if (!t) { t = Texture.from(drawPerson(look, pose, face, placard)); t.source.scaleMode = 'nearest'; this.textures.set(key, t); }
     return t;
   }
@@ -264,16 +271,16 @@ export class LabelView {
       const cheering = !moving && /Signing for fans|Sent out to the fans/.test(m.doing);
       const pose: Pose = moving ? (Math.floor(now / 160) % 2 ? 'walk1' : 'walk2') : cheering ? (Math.floor(now / 400) % 2 ? 'cheer' : 'stand') : sitting ? 'sit' : 'stand';
       const c = this.sprite(id, () => this.onPick('member', id)); const body = c.getChildByLabel('body') as Sprite;
-      body.texture = this.tex(id, m.look, pose, face); body.rotation = asleep ? -Math.PI / 2 : 0; body.y = asleep ? -4 : 0;
+      body.texture = this.tex(id, looksNow(g, m), pose, face); body.rotation = asleep ? -Math.PI / 2 : 0; body.y = asleep ? -4 : 0;
       const carried = this.carry?.moved && this.carry.id === id;
-      if (carried) { body.texture = this.tex(id, m.look, Math.floor(now / 120) % 2 ? 'cheer' : 'stand', 'sad'); body.rotation = Math.sin(now / 90) * 0.25; body.y = 0; const q = iso(this.carry!.x, this.carry!.y); c.position.set(q.x, q.y - 26); c.zIndex = 1e6; this.overhead(c, m, a.colour, false); return; }
+      if (carried) { body.texture = this.tex(id, looksNow(g, m), Math.floor(now / 120) % 2 ? 'cheer' : 'stand', 'sad'); body.rotation = Math.sin(now / 90) * 0.25; body.y = 0; const q = iso(this.carry!.x, this.carry!.y); c.position.set(q.x, q.y - 26); c.zIndex = 1e6; this.overhead(c, m, a.colour, false); return; }
       const p = iso(w.x, w.y), bob = !moving && /Rehears/.test(m.doing) ? Math.abs(Math.sin(now / 140 + w.x * 3)) * 8 : 0;
       c.position.set(p.x, p.y - bob); c.zIndex = p.y;
       this.overhead(c, m, a.colour, asleep);
       // Perfect Blue: the double walks the living room at night once the public self has split off
       if (m.split > 50 && (h >= 23 || h < 4) && asleep) {
         const did = `${id}-double`; seen.add(did); const dc = this.sprite(did); const db = dc.getChildByLabel('body') as Sprite;
-        db.texture = this.tex(id, m.look, Math.floor(now / 300) % 2 ? 'walk1' : 'walk2', 'happy');
+        db.texture = this.tex(id, looksNow(g, m), Math.floor(now / 300) % 2 ? 'walk1' : 'walk2', 'happy');
         const q = iso(HOUSE_X(a.house) + 2.5 + Math.sin(now / 2600 + i) * 2, HOUSE_Y + 2 + Math.cos(now / 3100) * 0.8); dc.position.set(q.x, q.y); dc.zIndex = q.y; dc.alpha = 0.2 + 0.2 * Math.abs(Math.sin(now / 180));
       }
       // the superfan outside the house
@@ -326,6 +333,13 @@ export class LabelView {
     for (let i = 0; i < 3; i++) if (p.x >= HOUSE_X(i) && p.x < HOUSE_X(i) + HOUSE_W && p.y >= HOUSE_Y && p.y < HOUSE_Y + HOUSE_D) { this.onPick('house', String(i)); return; }
   }
   walkerPos(id: string) { return this.walkers.get(id); }
+  /** Zoom by a factor around the middle of the screen (the + and − buttons). */
+  zoomCentre(f: number) { this.zoomAt(this.app.screen.width / 2, this.app.screen.height / 2, f); }
+  /** Fly the camera to someone and zoom in close. */
+  focusOn(id: string, scale = 2.2) {
+    const w = this.walkers.get(id); if (!w || !w.visible) return false;
+    const c = iso(w.x, w.y); this.world.scale.set(scale); this.world.x = this.app.screen.width / 2 - c.x * scale; this.world.y = this.app.screen.height / 2 - (c.y - 20) * scale; return true;
+  }
   /** Which sim spot is under a map point, for dropping people with the hand. */
   spotAt(x: number, y: number): SpotHit | null {
     if (x >= 12 && x < 16.5 && y >= 9 && y < 13.5) return { spot: 'label:gate', house: null, region: 'label' };

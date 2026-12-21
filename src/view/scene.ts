@@ -2,7 +2,7 @@
 // Placeholder art: tinted tiles, low walls, prop blocks with icons, simple figures.
 import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { drawPerson, lookFromId, type Face, type Pose } from '../shared/sprites';
-import type { Look } from '../shared/look';
+import { dress, type Look } from '../shared/look';
 import { MEMBERS as PAPRIKA, BAND_COLOUR } from '../shared/paprika';
 import { floor, quad, box, wallAlongX, wallAlongY, mirror, radiator, speaker, bin, fence, fenceY, tree, hedge, minibus, bed, toilet, bath, counter, fridge, table, rug, tv, sofa, lamp, plant, salonChair } from '../shared/iso-art';
 import { HALL, HOUSE, OBJ, canBuild, type Game, type Member, type ObjType } from '../sim/world';
@@ -54,18 +54,49 @@ export class Scenes {
     this.roots.hall.addChild(this.ghost, this.litterG, this.objLayer, this.dyn.hall); this.roots.house.addChild(this.dyn.house);
     this.app.stage.addChild(this.fx);
     this.app.stage.eventMode = 'static'; this.app.stage.hitArea = this.app.screen;
-    this.app.stage.on('pointermove', e => this.hover(e.global.x, e.global.y));
-    this.app.stage.on('pointertap', e => this.tap(e.global.x, e.global.y));
+    // camera: drag to pan, wheel or pinch to zoom; a short tap (not a drag) builds
+    let drag: { x: number; y: number; px: number; py: number; moved: boolean } | null = null;
+    this.app.stage.on('pointerdown', e => { drag = { x: e.global.x, y: e.global.y, px: this.cam.x, py: this.cam.y, moved: false }; });
+    this.app.stage.on('pointermove', e => {
+      if (drag && this.touches.size < 2) { const dx = e.global.x - drag.x, dy = e.global.y - drag.y; if (Math.abs(dx) + Math.abs(dy) > 8) drag.moved = true; if (drag.moved) { this.cam.x = drag.px + dx; this.cam.y = drag.py + dy; this.fit(); } }
+      this.hover(e.global.x, e.global.y);
+    });
+    this.app.stage.on('pointerup', e => { const d = drag; drag = null; if (d && !d.moved && this.touches.size < 2) this.tap(e.global.x, e.global.y); });
+    this.app.stage.on('pointerupoutside', () => { drag = null; });
+    const cv = this.app.canvas; cv.style.touchAction = 'none';
+    cv.addEventListener('wheel', e => { e.preventDefault(); this.zoomAt(e.offsetX, e.offsetY, e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
+    let pinch0 = 0;
+    cv.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') this.touches.set(e.pointerId, { x: e.offsetX, y: e.offsetY }); if (this.touches.size === 2) { const [a, b] = [...this.touches.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); drag = null; } });
+    cv.addEventListener('pointermove', e => { if (!this.touches.has(e.pointerId)) return; this.touches.set(e.pointerId, { x: e.offsetX, y: e.offsetY }); if (this.touches.size === 2 && pinch0) { const [a, b] = [...this.touches.values()], d = Math.hypot(a.x - b.x, a.y - b.y); this.zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, d / pinch0); pinch0 = d; drag = null; } });
+    const end = (e: PointerEvent) => { this.touches.delete(e.pointerId); if (this.touches.size < 2) pinch0 = 0; };
+    cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
     this.app.renderer.on('resize', () => this.fit()); this.fit(); this.show('hall');
   }
-  show(p: Place) { this.place = p; this.roots.hall.visible = p === 'hall'; this.roots.house.visible = p === 'house'; this.ghost.clear(); this.fit(); }
+  show(p: Place) { this.place = p; this.roots.hall.visible = p === 'hall'; this.roots.house.visible = p === 'house'; this.ghost.clear(); this.cam = { zoom: 1, x: 0, y: 0 }; this.fit(); }
+  cam = { zoom: 1, x: 0, y: 0 };
+  private touches = new Map<number, { x: number; y: number }>();
+  /** Zoom around a screen point, keeping that point still. */
+  zoomAt(sx: number, sy: number, f: number) {
+    const z = Math.max(1, Math.min(4, this.cam.zoom * f)), k = z / this.cam.zoom; if (k === 1) return;
+    const cx = this.app.screen.width / 2 + this.cam.x, cy = this.app.screen.height / 2 + this.cam.y;
+    this.cam.x += (sx - cx) * (1 - k); this.cam.y += (sy - cy) * (1 - k); this.cam.zoom = z; if (z === 1) { this.cam.x = 0; this.cam.y = 0; } this.fit();
+  }
+  zoomCentre(f: number) { this.zoomAt(this.app.screen.width / 2, this.app.screen.height / 2, f); }
+  resetCam() { this.cam = { zoom: 1, x: 0, y: 0 }; this.fit(); }
+  /** Zoom in on one figure, if it is in the place being shown. */
+  focusOn(id: string) {
+    const c = this.figures.get(id); if (!c || !c.visible || c.parent?.parent !== this.roots[this.place]) return false;
+    this.cam = { zoom: 2.6, x: 0, y: 0 }; this.fit(); const gp = c.getGlobalPosition();
+    this.cam.x = this.app.screen.width / 2 - gp.x; this.cam.y = this.app.screen.height / 2 - gp.y + 30; this.fit(); return true;
+  }
 
   private fit() {
     const [w, h] = this.place === 'hall' ? [HALL.w, HALL.h] : [HOUSE.w, HOUSE.h];
     const ww = (w + h) * TW / 2, wh = (w + h) * TH / 2 + WALL + 40;
     const s = Math.min(this.app.screen.width / (ww + 30), this.app.screen.height / (wh + 30));
-    const r = this.roots[this.place]; r.scale.set(s);
-    r.x = (this.app.screen.width - ww * s) / 2 + h * TW / 2 * s; r.y = (this.app.screen.height - wh * s) / 2 + (WALL + 30) * s;
+    const r = this.roots[this.place], z = this.cam.zoom, W = this.app.screen.width, H = this.app.screen.height;
+    const bx = (W - ww * s) / 2 + h * TW / 2 * s, by = (H - wh * s) / 2 + (WALL + 30) * s;
+    r.scale.set(s * z); r.x = W / 2 + (bx - W / 2) * z + this.cam.x; r.y = H / 2 + (by - H / 2) * z + this.cam.y;
   }
   private toGrid(sx: number, sy: number) {
     const p = this.roots[this.place].toLocal({ x: sx, y: sy });
@@ -154,8 +185,8 @@ export class Scenes {
     return c;
   }
   /** Set the pixel sprite for a figure: pose, face and, for fans, a placard. */
-  private body(c: Container, pose: Pose, face: Face, placard?: number) {
-    const look = (c as Container & { look?: Look }).look!, key = `${JSON.stringify(look)}|${pose}|${face}|${placard ?? ''}`;
+  private body(c: Container, pose: Pose, face: Face, placard?: number, override?: Look) {
+    const look = override ?? (c as Container & { look?: Look }).look!, key = `${JSON.stringify(look)}|${pose}|${face}|${placard ?? ''}`;
     let t = this.textures.get(key); if (!t) { t = Texture.from(drawPerson(look, pose, face, placard)); t.source.scaleMode = 'nearest'; this.textures.set(key, t); }
     (c.getChildByLabel('body') as Sprite).texture = t;
   }
@@ -176,7 +207,8 @@ export class Scenes {
       c.position.set(p.x, p.y - (moving ? Math.abs(Math.sin(now / 90)) * 2 : m.doing.startsWith('Rehears') ? Math.abs(Math.sin(now / 120 + m.x)) * 6 : 0));
       c.rotation = sleeping ? -1.35 : 0; c.zIndex = p.y;
       const face: Face = sleeping ? 'asleep' : m.stress > 70 ? 'angry' : m.stress < 30 && m.needs.fun > 50 ? 'happy' : m.needs.sleep < 25 ? 'sad' : 'ok';
-      this.body(c, moving ? (Math.floor(now / 160) % 2 ? 'walk1' : 'walk2') : /Signing/.test(m.doing) ? 'sit' : /Rehears/.test(m.doing) && Math.floor(now / 500) % 3 === 0 ? 'cheer' : /TV|Eating|Lunch/.test(m.doing) ? 'sit' : 'stand', face);
+      const dressed = dress((c as Container & { look?: Look }).look!, g.wardrobe ?? 'own', m.colour);
+      this.body(c, moving ? (Math.floor(now / 160) % 2 ? 'walk1' : 'walk2') : /Signing/.test(m.doing) ? 'sit' : /Rehears/.test(m.doing) && Math.floor(now / 500) % 3 === 0 ? 'cheer' : /TV|Eating|Lunch/.test(m.doing) ? 'sit' : 'stand', face, undefined, dressed);
       this.nameTag(c, m);
       this.publicSelf(m, now, seen);
     }
