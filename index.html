@@ -13,7 +13,7 @@
   .menu a { display: block; padding: 14px 18px; border: 2px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); text-decoration: none; text-align: left; }
   .menu a:hover { border-color: var(--pink); }
   .menu b { display: block; font-size: 18px; } .menu span { color: var(--dim); font-size: 13px; }
-  #cast { image-rendering: pixelated; margin: 12px auto 18px; display: block; }
+  #cast { image-rendering: pixelated; margin: 12px auto 18px; display: block; max-width: 100%; height: auto; }
 </style>
 </head>
 <body>
@@ -24,6 +24,7 @@
   <div class="menu">
     <a href="/hall/"><b>Level 1: The Church Hall</b><span>One week, Paprika, one terraced house. Get them a grade B at the school gym and keep all five.</span></a>
     <a href="/label/" id="labelLink"><b>Year one: The Label</b><span>Several acts on Elm Terrace, brands, charts, albums, match days, and the Christmas number one.</span></a>
+    <a href="#" id="cloudLink"><b>☁ Play on another device</b><span id="cloudSub">Get a play code to carry on between your laptop and phone. No account, no password.</span></a>
     <a href="/041/"><b>Slice 0.4.1 (archive)</b><span>The previous build, kept as it was.</span></a>
   </div>
   <div id="hof"></div>
@@ -32,6 +33,11 @@
 <script type="module">
   import { drawPerson } from '/src/shared/sprites.ts';
   import { MEMBERS } from '/src/shared/paprika.ts';
+  import { initCloud, openCloud, code } from '/src/shared/cloud.ts';
+  await initCloud();
+  const cl = document.getElementById('cloudLink');
+  cl.onclick = e => { e.preventDefault(); openCloud(); };
+  if (code()) { cl.querySelector('b').textContent = '☁ Synced · ' + code(); document.getElementById('cloudSub').textContent = 'Your game saves to this code. Tap to see it or the QR code for your other device.'; }
   const c = document.getElementById('cast'), x = c.getContext('2d'); x.imageSmoothingEnabled = false;
   const faces = ['happy', 'ok', 'happy', 'sad', 'happy'];
   MEMBERS.forEach((m, i) => x.drawImage(drawPerson(m.look, i % 2 ? 'cheer' : 'stand', faces[i]), 40 + i * 72, 0, 56 * 1.0, 132));

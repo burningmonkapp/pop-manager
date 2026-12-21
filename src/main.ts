@@ -1,3 +1,4 @@
+import { initCloud, cloudChip } from './shared/cloud';
 import { Scenes, type Place } from './view/scene';
 import {
   newGame, tick, build, sell, hire, fire, setRole, talk, acceptOffer, playGym, clock, hourOf, dayOf, DAYS, dissonance,
@@ -8,7 +9,9 @@ import { sfx, unlock } from './ui/sound';
 import { MEMBERS as PAPRIKA } from './shared/paprika';
 import { WARDROBES, type Wardrobe } from './shared/look';
 
+await initCloud();
 const SAVE = 'pop-manager-l1';
+cloudChip(document.querySelector('#top')!);
 const $ = <T extends HTMLElement>(s: string) => document.querySelector(s) as T;
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const money = (n: number) => `£${Math.round(n).toLocaleString('en-GB')}`;

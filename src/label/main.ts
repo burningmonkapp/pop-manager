@@ -1,3 +1,4 @@
+import { initCloud, cloudChip } from '../shared/cloud';
 import { LabelView } from './view';
 import {
   newLabel, tick, clockText, money, first, mood, dis, rel, relWord, membersOf, activeOf, hasRoom, avgAttr,
@@ -19,7 +20,9 @@ import { WARDROBES, STYLES, HAIRS, TOPS, BOTTOMS, EXTRAS, type Wardrobe, type Lo
 import { drawSleeve } from './sleeve';
 import { sfx, unlock } from '../ui/sound';
 
+await initCloud();
 const SAVE = 'pop-label-v6', CARRY = 'pop-carry';
+cloudChip(document.querySelector('#top')!);
 const $ = <T extends HTMLElement>(s: string) => document.querySelector(s) as T;
 const esc = (s: string) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
