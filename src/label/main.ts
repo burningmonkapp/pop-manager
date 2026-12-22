@@ -16,7 +16,7 @@ import {
 } from './content';
 import { GENRES, MOODS, ERAS, VOICES, validateStyle, buildPrompt, type SongStyle } from '../shared/song';
 import { drawPerson, type Face } from '../shared/sprites';
-import { WARDROBES, STYLES, HAIRS, TOPS, BOTTOMS, EXTRAS, type Wardrobe, type Look } from '../shared/look';
+import { WARDROBES, STYLES, HAIRS, TOPS, BOTTOMS, EXTRAS, lookText, personWord, type Wardrobe, type Look } from '../shared/look';
 import { drawSleeve } from './sleeve';
 import { sfx, unlock } from '../ui/sound';
 
@@ -624,7 +624,7 @@ function artBlock(key: string, title: string, button: string) {
   return `<div class="row"><button data-act="art" data-k="${key}" ${g.artCredits < 1 ? 'disabled' : ''}>🎨 ${esc(button)} (1 art credit)</button></div>`;
 }
 function refOf(m: Member) { const s = drawPerson(looksNow(g, m), 'stand', 'ok'), c = document.createElement('canvas'); c.width = 112; c.height = 176; const x = c.getContext('2d')!; x.imageSmoothingEnabled = false; x.drawImage(s, 0, 0, 112, 176); return c.toDataURL('image/png').split(',')[1]; }
-const describe = (m: Member) => `${first(m)}, aged ${m.age}, "${ROLES[m.role].name.toLowerCase()}", ${m.look.style} hair${m.look.extra !== 'none' ? `, ${m.look.extra}` : ''}`;
+const describe = (m: Member) => `${first(m)}: ${personWord(first(m), m.age)} aged ${m.age}, ${lookText(looksNow(g, m))}`;
 async function commission(key: string) {
   if (g.artCredits < 1 || (g.art[key] && g.art[key].status !== 'failed')) return;
   const [kind, id] = key.split(':'); let people: Member[] = [], req: ArtRequest | null = null;
