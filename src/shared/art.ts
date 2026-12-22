@@ -21,9 +21,9 @@ export function validateArt(a: Partial<ArtRequest>): string | null {
 export function buildArtPrompt(a: ArtRequest): string {
   const people = a.who.map(w => clean(w, 260)).join('; ');
   const base = `Original fictional characters only; do not depict or resemble any real person, celebrity or musician. No logos except any named here. Style: ${ART_STYLES[a.style]}.`;
-  const refs = 'Each person is described below and shown, in the same order, as an attached pixel-art figure. The descriptions and figures are the character designs: keep each person\'s sex, skin tone, hair colour and style, clothes and accessories exactly as given, drawn naturally rather than as pixels.';
+  const refs = 'Each person is described below and shown, in the same order, as an attached pixel-art figure. The descriptions and figures are the character designs: keep each person\'s sex, skin tone, hair colour and style, clothes and accessories exactly as given, drawn naturally rather than as pixels. The dark outlines on the figures are only outlines: do not turn them into braces, straps or extra clothing, and never draw anything in a pixelated way.';
   switch (a.kind) {
-    case 'portrait': return `${base} ${refs} A head-and-shoulders publicity portrait of one member of a manufactured UK pop group: ${people}. Plain studio backdrop. Square image, no text.`;
+    case 'portrait': return `${base} ${refs} A head-and-shoulders publicity portrait of one member of a manufactured UK pop group: ${people}. Plain studio backdrop, a lively expression that fits their personality. Square image, no text.`;
     case 'cover': return `${base} ${refs} The cover of a CD single by the pop group "${clean(a.act, 30)}", called "${clean(a.title, 40)}". The group: ${people}. Mood: ${clean(a.mood, 30) || 'upbeat'}. Put the group name and the title on the cover in bold pop lettering. Square image.`;
     case 'sleeve': return `${base} ${refs} The front cover of an album by the pop group "${clean(a.act, 30)}", called "${clean(a.title, 40)}". The group posed together: ${people}. Put the group name and album title on the cover. Square image.`;
     case 'tabloid': return `${base} ${refs} A grainy long-lens paparazzi photo for a tabloid front page: ${clean(a.scene, 120) || 'a pop star leaving a house at night'}. The person: ${people}. No text in the image. Landscape image.`;
