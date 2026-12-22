@@ -6,7 +6,7 @@ import {
 } from './sim/world';
 import { GENRES, MOODS, ERAS, VOICES, validateStyle, type SongStyle } from './shared/song';
 import { sfx, unlock } from './ui/sound';
-import { MEMBERS as PAPRIKA } from './shared/paprika';
+import { MEMBERS as PAPRIKA, demoSrc, bakedDemo, notebookSong } from './shared/paprika';
 import { WARDROBES, type Wardrobe } from './shared/look';
 
 await initCloud();
@@ -21,7 +21,7 @@ let speed = 1, tab = 'band', selected = g.members[0].id, lastSubs = g.subs.lengt
 let lastMerch = g.stats.merchSold, lastTea = g.stats.teaSold, modalOpen = false;
 const player = (() => { try { let p = localStorage.getItem('pop-player'); if (!p) { p = crypto.randomUUID().replace(/-/g, '').slice(0, 16); localStorage.setItem('pop-player', p); } return p; } catch { return 'anon'; } })();
 
-function load(): Game | null { try { const s = localStorage.getItem(SAVE); const x = s && JSON.parse(s); if (x?.version === 6) { x.wardrobe ??= 'own'; return x; } return null; } catch { return null; } }
+function load(): Game | null { try { const s = localStorage.getItem(SAVE); const x = s && JSON.parse(s); if (x?.version === 6) { x.wardrobe ??= 'own'; for (const sg of x.songs ?? []) { const b = bakedDemo(sg.title); if (b && sg.demo?.status !== 'done') sg.demo = b; } return x; } return null; } catch { return null; } }
 function save() { try { localStorage.setItem(SAVE, JSON.stringify(g)); } catch { /* storage full or blocked */ } }
 
 const scenes = new Scenes();
@@ -177,19 +177,21 @@ const tabs: Record<string, () => string> = {
   },
   desk() {
     let s = `<h3>Songwriting camp</h3><p class="hint">Write a song for the band. Demo credits: <b>${g.demoCredits}</b>. A demo is a real recording, made by Google's Lyria model, about 90 seconds, costs ${money(200)} of studio time in-game, and plays on the radio at the house. Describe your own subject: real artists and songs are refused.</p>`;
-    s += `<div class="row">Title <input id="sTitle" maxlength="40" placeholder="e.g. Bus Stop Heart"></div>`;
-    s += `<div class="row">Genre <select id="sGenre">${Object.keys(GENRES).map(k => `<option>${k}</option>`).join('')}</select> Mood <select id="sMood">${MOODS.map(k => `<option>${k}</option>`).join('')}</select></div>`;
-    s += `<div class="row">Era <select id="sEra">${Object.keys(ERAS).map(k => `<option>${k}</option>`).join('')}</select> Voice <select id="sVoice">${Object.keys(VOICES).map(k => `<option ${k === 'girl band' ? 'selected' : ''}>${k}</option>`).join('')}</select></div>`;
-    s += `<div class="row">BPM <input id="sBpm" type="number" min="60" max="180" value="118" style="width:70px"></div>`;
-    s += `<div class="row" style="flex-direction:column;align-items:stretch">About <input id="sSubject" maxlength="140" placeholder="missing the last bus home after a school disco"></div>`;
-    s += `<div class="row" style="flex-direction:column;align-items:stretch">Your lines (optional, the chorus) <textarea id="sLyrics" maxlength="400" rows="3" placeholder="Lines the song must use. The studio writes the rest."></textarea></div>`;
+    const nb = notebookSong(g.songs.map(x => x.title)), pre = nb?.style;
+    if (nb) s += `<p class="hint">📓 Paprika's notebook: they've been working on “${esc(nb.title)}”. It's filled in below. Write it as it is and it comes with their own recording, no demo credit needed. Or clear it and write your own.</p>`;
+    s += `<div class="row">Title <input id="sTitle" maxlength="40" placeholder="e.g. Bus Stop Heart" value="${esc(nb?.title ?? '')}"></div>`;
+    s += `<div class="row">Genre <select id="sGenre">${Object.keys(GENRES).map(k => `<option ${pre?.genre === k ? 'selected' : ''}>${k}</option>`).join('')}</select> Mood <select id="sMood">${MOODS.map(k => `<option ${pre?.mood === k ? 'selected' : ''}>${k}</option>`).join('')}</select></div>`;
+    s += `<div class="row">Era <select id="sEra">${Object.keys(ERAS).map(k => `<option ${(pre?.era ?? 'late 90s') === k ? 'selected' : ''}>${k}</option>`).join('')}</select> Voice <select id="sVoice">${Object.keys(VOICES).map(k => `<option ${k === 'girl band' ? 'selected' : ''}>${k}</option>`).join('')}</select></div>`;
+    s += `<div class="row">BPM <input id="sBpm" type="number" min="60" max="180" value="${pre?.bpm ?? 118}" style="width:70px"></div>`;
+    s += `<div class="row" style="flex-direction:column;align-items:stretch">About <input id="sSubject" maxlength="140" placeholder="missing the last bus home after a school disco" value="${esc(pre?.subject ?? '')}"></div>`;
+    s += `<div class="row" style="flex-direction:column;align-items:stretch">Your lines (optional, the chorus) <textarea id="sLyrics" maxlength="400" rows="3" placeholder="Lines the song must use. The studio writes the rest.">${esc(pre?.lyrics ?? '')}</textarea></div>`;
     s += `<div class="row"><button data-act="write">Write it</button><span id="sErr" class="negv"></span></div><h3>Songs</h3>`;
     if (!g.songs.length) s += `<p class="hint">No songs yet.</p>`;
     for (const song of [...g.songs].reverse()) {
       const d = song.demo;
       s += `<div class="mem"><b>${esc(song.title)}</b> <small>${esc(song.style.genre)}, ${esc(song.style.mood)}, ${song.style.bpm} BPM</small><div class="doing">${esc(song.style.subject)}</div>${song.style.lyrics ? `<div class="small" style="white-space:pre-line;font-style:italic">${esc(song.style.lyrics)}</div>` : ''}`;
       if (!d) s += `<button data-act="demo" data-id="${song.id}" ${g.demoCredits < 1 || g.money < 200 ? 'disabled' : ''}>Record a demo</button>`;
-      else if (d.status === 'done') s += `<audio class="player" controls preload="none" src="/api/song/audio?id=${d.id}"></audio><button data-act="radio" data-id="${d.id}">Put it on the house radio</button>`;
+      else if (d.status === 'done') s += `<audio class="player" controls preload="none" src="${demoSrc(d.id)}"></audio><button data-act="radio" data-id="${d.id}">Put it on the house radio</button>`;
       else if (d.status === 'failed' || d.status === 'unavailable' || d.status === 'limited') s += `<div class="cond">${esc(d.reason ?? 'The studio could not record it.')}</div>`;
       else s += `<div class="doing">In the studio (${esc(d.status)})… usually a minute or two.</div>`;
       s += `</div>`;
@@ -234,7 +236,9 @@ function writeSong() {
   const title = v('sTitle').trim();
   const err = !title ? 'Give it a title.' : validateStyle(style);
   if (err) { $('#sErr').textContent = err; return; }
-  g.songs.push({ id: `song${g.nextId++}`, title: title.slice(0, 40), style });
+  const baked = bakedDemo(title);
+  g.songs.push({ id: `song${g.nextId++}`, title: title.slice(0, 40), style, demo: baked });
+  if (baked) { radioTrack = baked.id; radio(); sfx.cheer(); flash(`Paprika already had a recording of “${title}”. It's on the house radio.`); }
   save(); (document.activeElement as HTMLElement)?.blur();
 }
 async function recordDemo(id: string) {
@@ -264,7 +268,7 @@ for (const s of g.songs) if (s.demo?.id) poll(s.id);
 let radioTrack = [...g.songs].reverse().find(s => s.demo?.status === 'done')?.demo?.id ?? '';
 function radio() {
   const a = $('#radio') as HTMLAudioElement;
-  if (scenes.place === 'house' && radioTrack) { const src = `/api/song/audio?id=${radioTrack}`; if (!a.src.endsWith(src)) a.src = src; a.volume = 0.5; a.play().catch(() => {}); }
+  if (scenes.place === 'house' && radioTrack) { const src = demoSrc(radioTrack); if (!a.src.endsWith(src)) a.src = src; a.volume = 0.5; a.play().catch(() => {}); }
   else a.pause();
 }
 

@@ -8,7 +8,7 @@ import {
   type Demand, type VenueKey, type CareKind,
 } from './content';
 import { randomLook, dress, type Look, type Wardrobe } from '../shared/look';
-import { BAND, BAND_COLOUR, MEMBERS as PAPRIKA, SONGS as PAPRIKA_SONGS } from '../shared/paprika';
+import { BAND, BAND_COLOUR, MEMBERS as PAPRIKA, SONGS as PAPRIKA_SONGS, bakedDemo } from '../shared/paprika';
 import type { SongStyle } from '../shared/song';
 import { initSeasons, seasonWeekEnd, maybeCrisis, resolveCrisis, makeTabloid, personaPosts, type SeasonState, type Crisis, type Tabloid } from './seasons';
 
@@ -69,6 +69,8 @@ export type { Crisis, Tabloid, SeasonState };
 export function migrate(g: Label): Label {
   const r = rngOf(g);
   for (const a of Object.values(g.acts)) a.wardrobe ??= 'own';
+  // Paprika's own songs come with the game's recordings
+  for (const a of Object.values(g.acts)) if (a.name === BAND) for (const id of a.songIds) { const sg = g.songs[id], b = sg && bakedDemo(sg.title); if (b && sg.demo?.status !== 'done') sg.demo = b; }
   g.artCredits ??= 4; g.art ??= {}; g.artStyle ??= 'anime'; g.prevChart ??= []; g.boothBrokenUntil ??= 0; g.weekEvents ??= []; g.crisis ??= null; g.tabloid ??= null; g.lastCrisisResult ??= '';
   if (!g.season) { initSeasons(g, () => r.next()); const lab: Label = g; lab.season.n = Math.min(4, Math.floor((g.week - 1) / 13) + 1); }
   save(g, r); return g;
@@ -172,13 +174,13 @@ export function newLabel(seed = Math.floor(Math.random() * 1e9), carry?: Carry):
       const m = newMember(g, r, 10); m.name = p.name; m.look = { ...p.look }; m.trait = p.trait; m.role = p.role;
       m.actId = a.id; a.memberIds.push(m.id); g.members[m.id] = m;
     }
-    inbox(g, { title: 'Welcome to the building', body: `You inherit ${BAND}: five of them, three songs of their own, a converted warehouse and a terraced house at 14 Elm Terrace. Build a dance studio, sign a second act from the audition pool, make an album, and win the Christmas number one in week 51.`, choices: [{ label: "Let's go", effect: 'ok' }] });
+    inbox(g, { title: 'Welcome to the building', body: `You inherit ${BAND}: five of them, a song of their own (two more in their notebook), a converted warehouse and a terraced house at 14 Elm Terrace. Build a dance studio, sign a second act from the audition pool, make an album, and win the Christmas number one in week 51.`, choices: [{ label: "Let's go", effect: 'ok' }] });
   }
   a.colour = BAND_COLOUR;
   // the band's own songs: from the church hall if they came from there, otherwise Paprika's three
-  for (const x of ((carry?.songs?.length ? carry.songs : PAPRIKA_SONGS) as { title: string; style: SongStyle; demo?: { id: string; status: string } }[])) {
+  for (const x of ((carry?.songs?.length ? carry.songs : PAPRIKA_SONGS.slice(0, 1)) as { title: string; style: SongStyle; demo?: { id: string; status: string } }[])) {
     const sg = newSong(g, r, 12, a.name); sg.title = x.title.slice(0, 40); sg.style = { ...x.style }; sg.genre = x.style.genre;
-    sg.hook = clamp(sg.hook + 1, 1, 20); const demo = (x as { demo?: { id: string; status: string } }).demo; if (demo) sg.demo = { ...demo };
+    sg.hook = clamp(sg.hook + 1, 1, 20); const demo = bakedDemo(x.title) ?? (x as { demo?: { id: string; status: string } }).demo; if (demo?.status === 'done') sg.demo = { ...demo };
     a.songIds.push(sg.id);
   }
   seedRels(a, r);
@@ -249,6 +251,8 @@ export function sendToCamp(g: Label, actId: string): string | null {
 export function writeOwnSong(g: Label, actId: string, title: string, style: SongStyle): string | null {
   if (g.ownWriteUsed >= g.week) return 'You have one idea a week. Try again next week.';
   const r = rngOf(g); const s = newSong(g, r, 9, 'You'); s.title = title.slice(0, 40); s.genre = style.genre; s.style = style; s.ownWrite = true;
+  const baked = g.acts[actId].name === BAND ? bakedDemo(title) : undefined;
+  if (baked) { s.demo = baked; s.writtenBy = BAND; s.hook = clamp(s.hook + 2, 1, 20); }
   s.hook = clamp(s.hook + (style.bpm >= 110 && style.bpm <= 130 ? 1 : 0), 1, 20); save(g, r);
   g.acts[actId].songIds.push(s.id); g.ownWriteUsed = g.week; return null;
 }

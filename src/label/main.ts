@@ -18,6 +18,7 @@ import { GENRES, MOODS, ERAS, VOICES, validateStyle, buildPrompt, type SongStyle
 import { drawPerson, type Face } from '../shared/sprites';
 import { WARDROBES, STYLES, HAIRS, TOPS, BOTTOMS, EXTRAS, lookText, personWord, type Wardrobe, type Look } from '../shared/look';
 import { drawSleeve } from './sleeve';
+import { BAND, demoSrc, notebookSong } from '../shared/paprika';
 import { sfx, unlock } from '../ui/sound';
 
 await initCloud();
@@ -162,7 +163,7 @@ const songLine = (s: Song) => `<b>${esc(s.title)}</b> <span class="small">${esc(
 function demoBits(s: Song) {
   const d = s.demo;
   if (!d) return `<button data-act="desk" data-act-id="${actOfSong(s)}" data-id="${s.id}">✎ Desk</button> <button data-act="demo" data-id="${s.id}" ${g.demoCredits < 1 ? 'disabled' : ''}>Record demo (1 credit)</button>`;
-  if (d.status === 'done') return `<audio class="player" controls preload="none" src="/api/song/audio?id=${d.id}"></audio><button data-act="radio" data-id="${d.id}" data-act-id="${actOfSong(s)}">Put on the house radio</button>`;
+  if (d.status === 'done') return `<audio class="player" controls preload="none" src="${demoSrc(d.id)}"></audio><button data-act="radio" data-id="${d.id}" data-act-id="${actOfSong(s)}">Put on the house radio</button>`;
   if (['failed', 'unavailable', 'limited', 'missing'].includes(d.status)) return `<span class="cond">${esc(d.reason ?? 'The studio could not record it.')}</span> <button data-act="demo-reset" data-id="${s.id}">Try again</button>`;
   return `<span class="doing">In the studio (${esc(d.status)})… a minute or two.</span>`;
 }
@@ -386,10 +387,11 @@ panel.addEventListener('change', e => {
 // ----- the songwriting desk and the Lyria studio -----
 function openDesk() {
   if (!deskFor) return; const sg = deskFor.songId ? g.songs[deskFor.songId] : null, a = g.acts[deskFor.actId];
-  const st: SongStyle = sg?.style ?? { genre: sg?.genre && sg.genre in GENRES ? sg.genre : 'Bubblegum', mood: 'euphoric', era: 'late 90s', voice: 'girl band', bpm: 118, subject: '' };
+  const nb = !sg && a.name === BAND ? notebookSong(a.songIds.map(i => g.songs[i]?.title ?? '')) : undefined;
+  const st: SongStyle = sg?.style ?? nb?.style ?? { genre: sg?.genre && sg.genre in GENRES ? sg.genre : 'Bubblegum', mood: 'euphoric', era: 'late 90s', voice: 'girl band', bpm: 118, subject: '' };
   const sel = (id: string, opts: string[], v: string) => `<select id="${id}">${opts.map(o => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
-  modal(`<h2>Songwriting desk${sg ? '' : ': your own song'}</h2><p class="small">${sg ? `${esc(sg.writtenBy)} wrote the hook. You decide what it's called and how it sounds.` : `One idea a week. Your hooks are honest but amateur.`} For ${esc(a.name)}.</p>
-    <div class="row">Title <input id="dk-title" maxlength="40" value="${esc(sg?.title ?? '')}" placeholder="e.g. Bus Stop Heart" style="flex:1"></div>
+  modal(`<h2>Songwriting desk${sg ? '' : ': your own song'}</h2><p class="small">${sg ? `${esc(sg.writtenBy)} wrote the hook. You decide what it's called and how it sounds.` : `One idea a week. Your hooks are honest but amateur.`}${nb ? ` 📓 From Paprika's notebook: “${esc(nb.title)}” is filled in. Keep the title and it comes with their own recording, free.` : ''} For ${esc(a.name)}.</p>
+    <div class="row">Title <input id="dk-title" maxlength="40" value="${esc(sg?.title ?? nb?.title ?? '')}" placeholder="e.g. Bus Stop Heart" style="flex:1"></div>
     <div class="row">Genre ${sel('dk-genre', Object.keys(GENRES), st.genre)} Mood ${sel('dk-mood', [...MOODS], st.mood)}</div>
     <div class="row">Era ${sel('dk-era', Object.keys(ERAS), st.era)} Voice ${sel('dk-voice', Object.keys(VOICES), st.voice)}</div>
     <div class="row">Tempo <input id="dk-bpm" type="number" min="60" max="180" value="${st.bpm}" style="width:70px"> BPM</div>
@@ -433,10 +435,10 @@ async function poll(songId: string) {
 }
 for (const sg of Object.values(g.songs)) if (sg.demo?.id) poll(sg.id);
 let radioTrack = Object.values(g.songs).reverse().find(s => s.demo?.status === 'done')?.demo?.id ?? '', playQueue: string[] = [];
-function playRadio() { const a = $('#radio') as HTMLAudioElement; if (!radioTrack) return; a.src = `/api/song/audio?id=${radioTrack}`; a.volume = 0.6; a.play().catch(() => {}); }
+function playRadio() { const a = $('#radio') as HTMLAudioElement; if (!radioTrack) return; a.src = demoSrc(radioTrack); a.volume = 0.6; a.play().catch(() => {}); }
 function playAlbum(albumId: string) {
   const al = g.albums[albumId]; playQueue = al.songIds.map(id => g.songs[id]?.demo).filter(d => d?.status === 'done').map(d => d!.id);
-  const a = $('#radio') as HTMLAudioElement; const next = () => { const id = playQueue.shift(); if (!id) { a.onended = null; return; } a.src = `/api/song/audio?id=${id}`; a.play().catch(() => {}); };
+  const a = $('#radio') as HTMLAudioElement; const next = () => { const id = playQueue.shift(); if (!id) { a.onended = null; return; } a.src = demoSrc(id); a.play().catch(() => {}); };
   a.onended = next; next(); flash(`Playing "${al.title}".`);
 }
 

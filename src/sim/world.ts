@@ -94,7 +94,7 @@ export function newGame(seed = Math.floor(Math.random() * 1e9)): Game {
     stats: { fansToday: 0, fansTotal: 0, signed: 0, merchSold: 0, teaSold: 0 }, over: null, nextId: 1, seenDouble: false, mirrorWarned: false, wardrobe: 'own',
   };
   const people: [string, number, Trait, Role][] = PAPRIKA.map(p => [p.name.split(' ')[0], p.colour, p.trait, p.role]);
-  g.songs = PAPRIKA_SONGS.map((x, i) => ({ id: `song-p${i}`, title: x.title, style: { ...x.style } }));
+  g.songs = PAPRIKA_SONGS.slice(0, 1).map((x, i) => ({ id: `song-p${i}`, title: x.title, style: { ...x.style }, demo: { id: x.demo, status: 'done' } }));
   people.forEach(([name, colour, trait, role], i) => {
     const b = HOUSE.beds[i];
     g.members.push({ id: `m${i}`, name, colour, trait, traitKnown: i === 1, role, needs: { sleep: 80, food: 60, fun: 60, privacy: 80 }, stress: 10, split: 0,
