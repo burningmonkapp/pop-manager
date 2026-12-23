@@ -5,7 +5,7 @@ import {
   FIRST_NAMES, LAST_NAMES, HOMETOWNS, LIKES, BACKSTORY, TITLE_A, TITLE_B, ALBUM_TITLES, GENRES, WRITERS, ACT_NAMES, RIVALS, ACT_COLOURS,
   WANTS, BRANDS, VENUES, FINAL_BEATS, GOOD_LINES, BAD_LINES, CONTRACTS, BLOCKS, DEFAULT_SCHEDULE, PAY_HOUR, DAYS,
   type Attr, type Need, type Role, type Trait, type Activity, type RoomType, type HouseItem, type ContractKind, type WantKey,
-  type Demand, type VenueKey, type CareKind,
+  type Demand, type VenueKey, type CareKind, SPECIAL_MOVES,
 } from './content';
 import { randomLook, dress, type Look, type Wardrobe } from '../shared/look';
 import { BAND, BAND_COLOUR, MEMBERS as PAPRIKA, SONGS as PAPRIKA_SONGS, bakedDemo } from '../shared/paprika';
@@ -46,8 +46,11 @@ export interface Beat { text: string; delta: number; tag: 'good' | 'bad' | 'flat
 export interface Prep { leadId: string | null; outfit: 'safe' | 'edgy' | 'brand'; songId: string | null; talk: 'calm' | 'hype' | 'threat' }
 export interface Match {
   id: string; actId: string; venue: VenueKey; week: number; hour: number; status: 'booked' | 'live' | 'done' | 'missed';
-  prep?: Prep; meter?: number; beats?: Beat[]; decision?: string; grade?: string; results?: string[];
+  prep?: Prep; meter?: number; beats?: Beat[]; decision?: string; grade?: string; results?: string[]; direction?: Direction;
 }
+/** What you did in the TV gallery: how often you cut, who got the close-ups, which big moments you caught. */
+export interface Direction { cuts: number; screen: Record<string, number>; caught: string[]; missed: string[]; seconds: number }
+export const STUDIO_VENUES: VenueKey[] = ['tv', 'xmas'];
 export interface Rival { id: string; name: string; manager: string; fame: number; nextRelease: number; nextAlbum: number }
 export interface ChartRow { songId: string; title: string; act: string; owner: 'player' | 'rival'; score: number }
 export interface AlbumRow { albumId: string; title: string; act: string; owner: 'player' | 'rival'; units: number }
@@ -62,9 +65,12 @@ export interface Label {
   lastReport: null | { week: number; money: number; lines: string[]; acts: { id: string; name: string; fame: number; tension: number }[] };
   weekNews: string[]; eventHours: number[]; reportBase: { money: number; fame: Record<string, number> }; news: { at: number; text: string }[];
   season: SeasonState; crisis: Crisis | null; tabloid: Tabloid | null; artCredits: number; art: Record<string, { id: string; status: string; reason?: string }>;
+  tieIn?: TieIn | null; tieInOffered?: boolean;
   artStyle: 'anime' | 'magazine'; prevChart: string[]; boothBrokenUntil: number; weekEvents: { kind: string; actId?: string; memberId?: string; text?: string }[]; lastCrisisResult: string;
 }
 export type { Crisis, Tabloid, SeasonState };
+/** The band's own video game. */
+export interface TieIn { actId: string; actName: string; title: string; status: 'dev' | 'out' | 'pulled'; quality: number; due: number; units: number; reviews: string[]; faces: string[]; award?: string }
 /** Bring older saves up to date. */
 export function migrate(g: Label): Label {
   const r = rngOf(g);
@@ -447,7 +453,29 @@ export function startShow(g: Label, matchId: string, prep: Prep) {
   const a = g.acts[x.actId], r = rngOf(g); x.prep = prep; x.meter = 50; x.beats = [];
   if (prep.leadId) fulfil(g, g.members[prep.leadId], 'lead');
   for (const t of VENUES[x.venue].beats) for (const b of beatsFor(g, a, x, t, 1, r)) { x.beats.push(b); x.meter = clamp(x.meter + b.delta); }
+  if (x.direction) for (const b of directionBeats(g, a, x.direction, VENUES[x.venue].name)) { x.beats.push(b); x.meter = clamp(x.meter + b.delta); }
   save(g, r);
+}
+/** The gallery's choices become part of the show, and the band remember who the camera loved. */
+export function directionBeats(g: Label, a: Act, d: Direction, venue: string): Beat[] {
+  const out: Beat[] = [], ms = activeOf(g, a).filter(m => m.id in d.screen), per = d.cuts / Math.max(1, d.seconds) * 20;
+  if (per < 4) out.push({ text: 'Camera one, the whole song. Viewers at home reach for the remote.', delta: -5, tag: 'bad' });
+  else if (per > 24) out.push({ text: 'The cutting is so frantic the presenter looks seasick.', delta: -4, tag: 'bad' });
+  else if (per >= 7 && per <= 16) out.push({ text: 'Slick direction. The gallery gives you a round of applause.', delta: 6, tag: 'good' });
+  else out.push({ text: 'Tidy direction.', delta: 2, tag: 'flat' });
+  for (const id of d.caught) { const m = g.members[id]; if (!m) continue; const mv = SPECIAL_MOVES[m.trait].move;
+    out.push({ text: `${first(m)}'s ${mv}, caught in close-up. It's replayed all week.`, delta: 5, tag: 'good', member: m.id }); m.fame += 2; m.needs.recognition = clamp(m.needs.recognition + 12); moodlet(g, m, `My ${mv} made the telly`, 10, 72); story(m, g, `Did ${mv} on ${venue}. The camera caught it.`); }
+  for (const id of d.missed) { const m = g.members[id]; if (!m) continue; const mv = SPECIAL_MOVES[m.trait].move;
+    out.push({ text: `${first(m)} did ${mv}. The camera was somewhere else.`, delta: -2, tag: 'bad', member: m.id }); m.resentment = clamp(m.resentment + 3); moodlet(g, m, `Nobody filmed my ${mv}`, -8, 72); }
+  const tot = ms.reduce((t, m) => t + d.screen[m.id], 0);
+  if (ms.length >= 2 && tot > 0) {
+    const share = ms.map(m => ({ m, s: d.screen[m.id] / tot })).sort((p, q) => q.s - p.s), top = share[0];
+    if (top.s > 0.45) { out.push({ text: `${first(top.m)} gets most of the close-ups. The camera loves them.`, delta: 1, tag: 'event', member: top.m.id }); top.m.fame += 2; top.m.solo = clamp(top.m.solo + 5); top.m.split = clamp(top.m.split + 3);
+      for (const q of share.slice(1)) { q.m.resentment = clamp(q.m.resentment + 4); bumpRel(a, q.m.id, top.m.id, -3); } }
+    for (const q of share) if (q.s < 0.07 && ms.length >= 3) { out.push({ text: `${first(q.m)} is barely on screen. They noticed.`, delta: -1, tag: 'bad', member: q.m.id }); q.m.resentment = clamp(q.m.resentment + 6); q.m.needs.recognition = clamp(q.m.needs.recognition - 15); }
+    if (top.s <= 0.34 && share[share.length - 1].s >= 0.1) { out.push({ text: 'Everyone gets their moment on camera.', delta: 3, tag: 'good' }); for (const q of share) q.m.resentment = clamp(q.m.resentment - 2); }
+  }
+  return out;
 }
 export function midShowChoice(g: Label, x: Match) {
   const a = g.acts[x.actId];
@@ -513,7 +541,7 @@ export function resolve(g: Label, id: string, idx: number) {
     case 'role_refuse': if (m) { m.resentment = clamp(m.resentment + 15); m.stress = clamp(m.stress + 10); moodlet(g, m, 'Told the fans love the act', -15, 96); } break;
     case 'home_yes': if (m) { m.outWeeks = Math.max(m.outWeeks, 1); m.needs.family = 85; m.stress = clamp(m.stress - 10); story(m, g, `A week at home in ${m.hometown}.`); } break;
     case 'home_no': if (m) { m.stress = clamp(m.stress + 12); m.resentment = clamp(m.resentment + 5); moodlet(g, m, 'Not allowed home', -12, 96); } break;
-    case 'poach_sell': if (m) { pay(g, `Transfer fee: ${m.name} to ${d.rival}`, Number(d.fee), 'rival'); const a = actOf(m); if (a) { a.memberIds = a.memberIds.filter(x => x !== m.id); if (a.leadId === m.id) a.leadId = null; } delete g.members[m.id]; g.log.push(`Week ${g.week}: ${m.name} sold to ${d.rival}.`); g.season.stats.left++; } break;
+    case 'poach_sell': if (m) { pay(g, `Transfer fee: ${m.name} to ${d.rival}`, Number(d.fee), 'rival'); const a = actOf(m); imageRightsCheck(g, m, a ?? null); if (a) { a.memberIds = a.memberIds.filter(x => x !== m.id); if (a.leadId === m.id) a.leadId = null; } delete g.members[m.id]; g.log.push(`Week ${g.week}: ${m.name} sold to ${d.rival}.`); g.season.stats.left++; } break;
     case 'poach_refuse': if (m) { m.needs.control = clamp(m.needs.control - 10); m.resentment = clamp(m.resentment + 5); } break;
     case 'poach_raise': if (m) { m.contract.wage += 250; m.stress = clamp(m.stress - 8); m.needs.recognition = clamp(m.needs.recognition + 20); moodlet(g, m, 'Got a pay rise', 12, 96); } break;
     case 'split_down': pay(g, 'Lawyers: fan account removed', -2000, 'staff'); if (m) { m.split = clamp(m.split - 20); m.stress = clamp(m.stress - 5); } break;
@@ -530,6 +558,19 @@ export function resolve(g: Label, id: string, idx: number) {
     case 'row_push': if (m && m2) for (const x of [m, m2]) { x.stress = clamp(x.stress + 10); x.resentment = clamp(x.resentment + 6); } break;
     case 'row_leak': if (m && m2) { const a = actOf(m); if (a) { a.fame = clamp(a.fame + 4); a.authenticity = clamp(a.authenticity - 6); } for (const x of [m, m2]) { x.resentment = clamp(x.resentment + 12); story(x, g, 'The label leaked a video of a row.'); } } break;
     case 'ghost_deny': { const a = g.acts[d.act as string]; if (a) { a.authenticity = clamp(a.authenticity - 10); if (r.chance(0.5)) { a.fame = clamp(a.fame - 15); g.log.push(`Week ${g.week}: the denial fell apart.`); } } break; }
+    case 'tiein_fast': case 'tiein_good': { const a = g.acts[d.act as string]; if (!a) break; const fast = ch.effect === 'tiein_fast';
+      pay(g, `Video game licence: ${a.name}`, fast ? 50000 : 25000, 'brand', a.id); shareOut(g, a, ((fast ? 50000 : 25000) * royaltyPct(g, a)) / 100, 'Video game: members\' share');
+      g.tieIn = { actId: a.id, actName: a.name, title: `${a.name}: The Video Game`, status: 'dev', quality: fast ? r.int(2, 4) : r.int(5, 7), due: g.week + (fast ? 8 : 12), units: 0, reviews: [], faces: [...a.memberIds] };
+      for (const x of membersOf(g, a)) { x.needs.control = clamp(x.needs.control - 8); moodlet(g, x, 'A week in a motion-capture suit', -6, 96); story(x, g, 'Wore a suit covered in ping-pong balls for a video game.'); }
+      news(g, `${a.name} are getting their own video game.`); break; }
+    case 'tiein_no': { const a = g.acts[d.act as string]; if (a) { a.authenticity = clamp(a.authenticity + 3); for (const x of membersOf(g, a)) x.needs.control = clamp(x.needs.control + 5); } break; }
+    case 'rights_ok': break;
+    case 'rights_pay': pay(g, `Lawyers: clearing ${d.name}'s image rights`, -Number(d.cost), 'staff'); g.log.push(`Week ${g.week}: ${d.name}'s lawyer gives the go-ahead. The launch goes on.`); break;
+    case 'rights_redo': { pay(g, `Reshoots without ${d.name}`, -6000, 'staff'); if (g.tieIn?.status === 'dev') { g.tieIn.due += 3; g.tieIn.quality = Math.max(1, g.tieIn.quality - 1); g.tieIn.faces = g.tieIn.faces.filter(f => f !== d.id); }
+      const a = g.acts[d.act as string]; if (a) a.authenticity = clamp(a.authenticity - 2); break; }
+    case 'rights_pull': { const a = g.acts[d.act as string]; if (g.tieIn?.status === 'dev' && g.tieIn.actId === d.act) { g.tieIn.status = 'pulled'; pay(g, 'Video game cancelled: licence fee returned', -20000, 'brand'); }
+      for (const o of g.brandDeals) if (o.actId === d.act && g.week - (o.week ?? 0) <= 12) pay(g, `${o.brand}: campaign pulled, half the fee returned`, -Math.round(o.fee / 2), 'brand');
+      if (a) a.fame = clamp(a.fame - 4); break; }
     case 'ghost_admit': { const a = g.acts[d.act as string]; if (a) { a.fame = clamp(a.fame - 8); a.authenticity = clamp(a.authenticity + 5); } break; }
   }
   save(g, r);
@@ -541,8 +582,53 @@ function goSolo(g: Label, m: Member, r: Rng, out: string[]) {
   if (a) { a.memberIds = a.memberIds.filter(x => x !== m.id); if (a.leadId === m.id) a.leadId = null; a.fame = clamp(a.fame - 15); a.fans = Math.round(a.fans * 0.8);
     for (const o of membersOf(g, a)) { o.resentment = clamp(o.resentment + (rel(a, m.id, o.id) > 10 ? 6 : -4)); moodlet(g, o, `${first(m)} left the band`, rel(a, m.id, o.id) > 10 ? -15 : 5, 168); } }
   g.rivals.push({ id: `solo-${m.id}`, name: m.name, manager: `Solo, ex-${a?.name ?? 'your stable'}`, fame: clamp(20 + m.fame * 2.5), nextRelease: g.week + r.int(2, 5), nextAlbum: 60 });
-  delete g.members[m.id]; g.season.stats.left++; ev(g, 'solo', a?.id, m.id);
+  imageRightsCheck(g, m, a); delete g.members[m.id]; g.season.stats.left++; ev(g, 'solo', a?.id, m.id);
   out.push(`${m.name} has left ${a?.name ?? 'the label'} to go solo. Their new label paid you ${money(fee)}. They're a rival now.`);
+}
+/** Somebody walks just before a launch with their face on it. Whether you can still use it depends on a clause you agreed months ago. */
+function imageRightsCheck(g: Label, m: Member, a: Act | null) {
+  if (!a) return;
+  const game = g.tieIn?.status === 'dev' && g.tieIn.actId === a.id && g.tieIn.faces.includes(m.id);
+  const camp = g.brandDeals.find(o => o.actId === a.id && g.week - (o.week ?? 0) <= 12);
+  if (!game && !camp) return;
+  const what = game ? `${g.tieIn!.title}, out in ${g.tieIn!.due - g.week} week${g.tieIn!.due - g.week === 1 ? '' : 's'}` : `the ${camp!.brand} campaign`;
+  if (m.contract.imageRights) {
+    inbox(g, { title: `${m.name} has gone. Their face hasn't.`, body: `${m.name} is on every box and poster for ${what}. Your contract gave the label their image rights, so it all goes ahead with them on it. Their lawyer sends a very long letter. The papers love it.`, data: { act: a.id }, choices: [{ label: 'Carry on', effect: 'rights_ok' }] });
+    a.authenticity = clamp(a.authenticity - 2); a.fame = clamp(a.fame + 1); return;
+  }
+  const cost = Math.round((4000 + m.fame * 250) / 500) * 500;
+  inbox(g, { title: `${m.name} walked. You don't own their face.`, body: `${m.name} is on everything for ${what}, and their contract kept their image rights. Their lawyer says nothing goes out with that face on it unless you pay.`,
+    data: { act: a.id, id: m.id, name: m.name, cost }, choices: [
+      { label: `Pay their lawyer ${money(cost)} to clear it`, effect: 'rights_pay' },
+      { label: 'Redo it without them (£6,000, delays the game)', effect: 'rights_redo' },
+      { label: 'Pull it and give money back', effect: 'rights_pull' }] });
+}
+/** A console maker wants the band's video game. It will be an "interactive magazine". */
+function tieInWeek(g: Label, r: Rng, out: string[]) {
+  const t = g.tieIn;
+  if (!t && !g.tieInOffered && g.week >= 10 && g.week <= 40) {
+    const a = Object.values(g.acts).filter(x => x.fame >= 25).sort((p, q) => q.fame - p.fame)[0];
+    if (a && r.chance(0.2)) { g.tieInOffered = true;
+      inbox(g, { title: `Tamashi Interactive want ${a.name}: The Video Game`, body: `A console maker wants to put ${a.name} in a game for the Tamashi Station. Their pitch: an "interactive magazine" for fans who don't play games. You mix the songs, learn the dances, then direct the TV show from eight cameras. "They'll be in every bedroom in the country." They need the band's faces, voices and a week in motion-capture suits.`,
+        data: { act: a.id }, choices: [
+          { label: 'Take £50,000 and let them rush it (8 weeks)', effect: 'tiein_fast' },
+          { label: 'Take £25,000 and insist on a decent game (12 weeks)', effect: 'tiein_good' },
+          { label: 'Turn it down', effect: 'tiein_no' }] }); }
+    return;
+  }
+  if (!t || t.status !== 'dev' || g.week < t.due) return;
+  const a = g.acts[t.actId]; t.status = 'out';
+  const q = t.quality, sc = (base: number, out10 = true) => { const v = Math.max(1, Math.min(10, base + r.int(-1, 1))); return out10 ? `${v}/10` : `${Math.max(1, Math.round(v / 2))}/5`; };
+  const bad = ['A few minutes of pressing buttons, then the credits.', "You can't even change their outfits.", 'Each of them has been reduced to a single personality trait.', 'Interactive? It is a magazine with a joypad.', 'The dancing makes them look like they are being electrocuted.'];
+  const good = ['Surprisingly charming. The camera-directing bit is a genuine laugh.', 'Made with real care for the fans.', 'Better than it has any right to be.'];
+  t.reviews = [`Joypad Weekly: ${sc(q)}. "${q >= 5 ? r.pick(good) : r.pick(bad)}"`, `Console Monthly: ${sc(q, false)}. "${q >= 5 ? r.pick(good) : r.pick(bad)}"`, `PixelPress: ${sc(q)}. "${q >= 6 ? r.pick(good) : r.pick(bad)}"`, `The Broadsheet: "${q >= 6 ? 'The best of a dubious genre.' : 'The illusion of choice, sold to children.'}"`];
+  const fans = a ? a.fans : 20000; t.units = Math.round((8000 + fans * 0.6) * (0.6 + q * 0.08) / 100) * 100;
+  const roy = Math.round(t.units * 1.5); pay(g, `${t.title}: royalties`, roy, 'brand', a?.id); if (a) { shareOut(g, a, (roy * royaltyPct(g, a)) / 100, 'Video game royalties: members\' share'); a.fans += Math.round(t.units * 0.4); a.fame = clamp(a.fame + 3); a.authenticity = clamp(a.authenticity - (10 - q)); }
+  if (q <= 3) t.award = 'Worst Game of the Year';
+  for (const id of t.faces) { const m = g.members[id]; if (!m) continue; m.split = clamp(m.split + 8);
+    moodlet(g, m, q <= 4 ? 'Saw myself as a cartoon' : 'Played myself on the telly', q <= 4 ? -10 : 6, 168); if (q <= 4 && (m.trait === 'brainy' || m.trait === 'wild')) m.resentment = clamp(m.resentment + 6); }
+  out.push(`${t.title} is out. ${t.reviews[0]} It sold out anyway: ${t.units.toLocaleString('en-GB')} copies, mostly bought by mums and daughters. Royalties ${money(roy)}.`);
+  news(g, `${t.title}: ${t.reviews[0]}`); ev(g, 'tiein', t.actId, undefined, t.title);
 }
 export const royaltyPct = (g: Label, a: Act) => { const ms = membersOf(g, a); return ms.length ? ms.reduce((t, m) => t + m.contract.royaltyPct, 0) / ms.length : 0; };
 export function shareOut(g: Label, a: Act, amount: number, label: string) {
@@ -838,6 +924,7 @@ function weekEnd(g: Label): string[] {
   g.eventHours = [r.int(10, 160), r.int(10, 160)];
   out.push(...personaPosts(g, () => r.next()));
   wardrobeWeek(g);
+  tieInWeek(g, r, out);
   g.tabloid = makeTabloid(g, () => r.next(), g.weekEvents); g.weekEvents = [];
   out.push(...seasonWeekEnd(g, () => r.next()));
   out.forEach(t => g.log.push(`Week ${g.week}: ${t}`));
@@ -890,7 +977,7 @@ export function yearSummary(g: Label) {
     avgResentment: ms.length ? ms.reduce((t, m) => t + m.resentment, 0) / ms.length : 0, breakdowns: g.log.filter(l => l.includes('broke down')).length,
     no1s: new Set(g.chartHistory.filter(h => h.top[0]?.owner === 'player').map(h => h.top[0].songId)).size, christmas: g.christmasNo1,
     wouldReunite: ms.filter(m => m.resentment < 40), wouldNot: ms.filter(m => m.resentment >= 40), albums: Object.values(g.albums).filter(a => a.owner === 'player' && a.week !== null),
-    brandTotal: g.brandDeals.reduce((t, d) => t + d.fee, 0),
+    brandTotal: g.brandDeals.reduce((t, d) => t + d.fee, 0), tieIn: g.tieIn ?? null,
   };
 }
 export { ROOMS, HOUSE_ITEMS, VENUES, ROLES, TRAITS, BRANDS, CONTRACTS };

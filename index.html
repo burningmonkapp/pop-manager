@@ -2,7 +2,7 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pop Manager</title>
+<title>FAME FARM</title>
 <link rel="stylesheet" href="/src/style.css">
 <style>
   body { align-items: center; justify-content: center; text-align: center; }
@@ -18,12 +18,13 @@
 </head>
 <body>
 <div class="title">
-  <h1>POP MANAGER</h1>
+  <h1>FAME FARM</h1>
+  <div class="tag" style="opacity:.75;font-size:13px;margin-top:-4px">Free-range pop stars since 1997</div>
   <div class="tag">Paprika: five girls, a church hall, and everything that happens next.</div>
   <canvas id="cast" width="420" height="132"></canvas>
   <div class="menu">
     <a href="/hall/"><b>Level 1: The Church Hall</b><span>One week, Paprika, one terraced house. Get them a grade B at the school gym and keep all five.</span></a>
-    <a href="/label/" id="labelLink"><b>Year one: The Label</b><span>Several acts on Elm Terrace, brands, charts, albums, match days, and the Christmas number one.</span></a>
+    <a href="/label/" id="labelLink"><b>Year one: The Label</b><span>Several acts on Elm Terrace, brands, charts, albums, TV shows you direct from the gallery, a dreadful tie-in video game, and the Christmas number one.</span></a>
     <a href="#" id="cloudLink"><b>☁ Play on another device</b><span id="cloudSub">Get a play code to carry on between your laptop and phone. No account, no password.</span></a>
     <a href="/041/"><b>Slice 0.4.1 (archive)</b><span>The previous build, kept as it was.</span></a>
   </div>
@@ -45,7 +46,7 @@
     const meta = JSON.parse(localStorage.getItem('pop-meta') || '{"years":[]}');
     if (meta.years.length) {
       const stars = meta.years.reduce((t, y) => t + y.stars, 0);
-      document.getElementById('hof').innerHTML = `<h3 style="margin-top:22px">Hall of fame · ${stars} ★ · next year starts £${Math.min(120000, stars * 4000).toLocaleString('en-GB')} richer</h3>` +
+      document.getElementById('hof').innerHTML = `<h3 style="margin-top:22px">Memory card · Hall of fame · ${stars} ★ · next year starts £${Math.min(120000, stars * 4000).toLocaleString('en-GB')} richer</h3>` +
         meta.years.map((y, i) => `<div style="text-align:left;margin:8px 0"><b>Year ${i + 1}</b> <span style="color:var(--gold)">${y.seasons.map(n => '★'.repeat(n) + '☆'.repeat(3 - n)).join(' ')}</span> <span style="color:var(--dim);font-size:13px">${y.no1s} number ones${y.xmas ? ' · Christmas number one' : ''}</span><div class="hof">${y.albums.map(a => `<img src="${a.sleeve}" width="80" height="80" title="${a.act}: ${a.title}" style="border-radius:3px">`).join('')}</div></div>`).join('');
     }
   } catch {}

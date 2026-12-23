@@ -150,3 +150,12 @@ export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Sa
 export const BLOCKS = [{ name: 'Morning', from: 9, to: 13 }, { name: 'Afternoon', from: 14, to: 18 }, { name: 'Evening', from: 19, to: 23 }];
 export const DEFAULT_SCHEDULE: Activity[] = ['rehearse', 'record', 'free', 'rehearse', 'record', 'press', 'rehearse', 'record', 'free', 'record', 'press', 'free', 'rehearse', 'record', 'free', 'free', 'free', 'gig', 'free', 'free', 'free'];
 export const PAY_HOUR = 4 * 24 + 17; // Friday 17:00
+
+// Each personality's big moment in front of the TV cameras. The athletic one does a backflip, as Sporty did in the 1998 Spice World game.
+export const SPECIAL_MOVES: Record<Trait, { move: string; dez: string }> = {
+  athletic: { move: 'the backflip', dez: 'is going for the backflip' },
+  wild: { move: 'the mic-stand kick', dez: 'is about to kick the mic stand over' },
+  sweet: { move: 'a kiss to camera', dez: 'is going to blow a kiss down the lens' },
+  shy: { move: 'a tiny wave', dez: "is about to do a tiny wave. Don't miss it" },
+  brainy: { move: 'the robot', dez: 'is starting the robot' },
+};

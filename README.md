@@ -1,4 +1,4 @@
-# Pop Manager
+# FAME FARM (formerly Pop Manager)
 
 A management game about manufactured pop bands: Theme Hospital and Theme Park running the place, The Sims at home, Football Manager on match day, Perfect Blue underneath.
 

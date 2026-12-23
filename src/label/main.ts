@@ -4,7 +4,7 @@ import {
   newLabel, tick, clockText, money, first, mood, dis, rel, relWord, membersOf, activeOf, hasRoom, avgAttr,
   buildRoom, sellRoom, buyHouseItem, setSchedule, setRole, setLead, renameAct, sign, startRecording, sendToCamp, writeOwnSong,
   songScore, releaseSingle, albumScore, makeAlbum, releaseAlbum, signBrand, declineBrand, counterBrand, toggleDemand, care, hand,
-  bookingBlock, book, matchLabel, liveMatch, defaultPrep, startShow, midShowChoice, finishShow, resolve, royaltyPct, yearSummary,
+  bookingBlock, book, matchLabel, liveMatch, defaultPrep, startShow, midShowChoice, finishShow, resolve, royaltyPct, yearSummary, STUDIO_VENUES,
   migrate, chooseCrisis, shout, absHour, looksNow, setWardrobe, restyle,
   type Label, type Member, type Act, type Song, type Prep, type Carry,
 } from './sim';
@@ -18,6 +18,7 @@ import { GENRES, MOODS, ERAS, VOICES, validateStyle, buildPrompt, type SongStyle
 import { drawPerson, type Face } from '../shared/sprites';
 import { WARDROBES, STYLES, HAIRS, TOPS, BOTTOMS, EXTRAS, lookText, personWord, type Wardrobe, type Look } from '../shared/look';
 import { drawSleeve } from './sleeve';
+import { runStudio } from './tvstudio';
 import { BAND, demoSrc, notebookSong } from '../shared/paprika';
 import { sfx, unlock } from '../ui/sound';
 
@@ -469,14 +470,20 @@ function showMatch(matchId: string) {
     <div class="row">${ms.map(m => portrait(m)).join('')}</div><p><button class="on" id="m-go">Go on</button></p>`);
   $('#m-go').onclick = () => {
     const prep: Prep = { leadId: ($('#m-lead') as HTMLSelectElement).value || null, songId: ($('#m-song') as HTMLSelectElement).value || null, outfit: ($('#m-outfit') as HTMLSelectElement).value as Prep['outfit'], talk: ($('#m-talk') as HTMLSelectElement).value as Prep['talk'] };
-    startShow(g, x.id, prep); playBeats(x.id, 0, () => {
+    const go = () => { startShow(g, x.id, prep); playBeats(x.id, 0, () => {
       const c = midShowChoice(g, x);
       $('#m-mid').innerHTML = `<p><b>${esc(c.question)}</b></p><div class="row">${c.options.map(o => `<button data-dec="${o.key}" title="${esc(o.hint)}">${esc(o.label)}</button>`).join('')}</div>`;
       $('#m-mid').querySelectorAll<HTMLButtonElement>('[data-dec]').forEach(b => b.onclick = () => {
         const n = x.beats!.length; const res = finishShow(g, x.id, b.dataset.dec!); $('#m-mid').innerHTML = '';
         playBeats(x.id, n, () => { $('#m-mid').innerHTML = `<div class="grade">${x.grade}</div>${res.map(r => `<p>${esc(r)}</p>`).join('')}<p><button class="on" id="m-done">Back to the label</button></p>`; (x.grade === 'F' || x.grade === 'C' ? sfx.bad : sfx.cheer)(); $('#m-done').onclick = () => { save(); closeModal(); }; });
       });
-    });
+    }); };
+    if (!STUDIO_VENUES.includes(x.venue)) { go(); return; }
+    // TV: you're in the gallery
+    const sg = prep.songId ? g.songs[prep.songId] : null;
+    $('#modalCard').innerHTML = `<h2>The gallery: ${esc(a.name)} on ${d.name}</h2><p class="small">You're the director. Cut between the cameras (tap, or keys 1 to 8). Keep it moving, share the close-ups, and when Dez shouts, get the shot. Everyone in the band will know who you put on screen.</p><div id="m-studio"></div>`;
+    runStudio($('#m-studio'), { members: ms.map(m => ({ id: m.id, first: m.name.split(' ')[0], look: looksNow(g, m), trait: m.trait })), title: sg?.title ?? '', act: a.name, colour: a.colour,
+      audio: sg?.demo?.status === 'done' ? demoSrc(sg.demo.id) : undefined, bpm: sg?.style?.bpm }, dir => { x.direction = dir; go(); });
   };
 }
 function playBeats(matchId: string, from: number, done: () => void) {
@@ -496,6 +503,7 @@ function endYear() {
   const s = yearSummary(g);
   modal(`<h2>Week 52: the documentary</h2><p>Bank ${money(s.money)}. The label took ${money(s.labelIncome)} this year and paid the members ${money(s.memberPaid)}: ${Math.round(s.memberShare * 100)}p in every pound.</p>
     <p>${s.no1s} number one single${s.no1s === 1 ? '' : 's'}. ${s.albums.length} album${s.albums.length === 1 ? '' : 's'}${s.albums.length ? `, ${s.albums.reduce((t, a) => t + a.sales, 0).toLocaleString('en-GB')} copies sold` : ''}. Christmas number one: ${s.christmas ? esc(`"${s.christmas.title}" by ${s.christmas.act}`) : 'nobody'}. Brand money: ${money(s.brandTotal)}. ${s.breakdowns} breakdown${s.breakdowns === 1 ? '' : 's'}.</p>
+    ${s.tieIn && s.tieIn.status === 'out' ? `<p>${esc(s.tieIn.title)} sold ${s.tieIn.units.toLocaleString('en-GB')} copies${s.tieIn.award ? `, and won <b>${s.tieIn.award}</b> from the readers of Joypad Weekly` : ''}. ${esc(s.tieIn.reviews[0] ?? '')}</p>` : ''}
     <div class="bigstars">${g.season.results.map((x, i) => `<span style="animation-delay:${i * 0.3}s">${'★'.repeat(x.stars)}${'☆'.repeat(3 - x.stars)}</span>`).join(' ')}</div>
     <p class="small" style="text-align:center">Your stars carry over: every star makes next year's start bigger.</p>
     <p><b>Ten years later, a TV company asks everyone back for a reunion.</b></p>
