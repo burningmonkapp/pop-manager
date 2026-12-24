@@ -37,7 +37,7 @@
 #season .stars { color: var(--gold); letter-spacing: 2px; font-size: 15px; }
 #season .goal { display: flex; justify-content: space-between; gap: 8px; color: var(--dim); }
 #season .goal.met { color: #5bff9b; } #season .goal b { font-weight: 600; }
-#crisis { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 3; width: min(560px, 92%); background: #2b0f1c; border: 2px solid #ff4d6d; border-radius: 10px; padding: 10px 14px; box-shadow: 0 6px 30px #000a; }
+#crisis { position: absolute; top: 74px; left: 50%; transform: translateX(-50%); z-index: 3; width: min(560px, 92%); background: #2b0f1c; border: 2px solid #ff4d6d; border-radius: 10px; padding: 10px 14px; box-shadow: 0 6px 30px #000a; }
 #crisis[hidden] { display: none; }
 #crisis h4 { margin: 0 0 4px; color: #ff8fa3; display: flex; justify-content: space-between; } #crisis .clock { font-variant-numeric: tabular-nums; color: var(--gold); }
 #crisis p { margin: 0 0 8px; font-size: 13px; } #crisis .row { margin: 0; }

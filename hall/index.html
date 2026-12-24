@@ -10,10 +10,13 @@
   <div class="brand"><a href="/" style="color:inherit;text-decoration:none">FAME FARM</a> <small>Level 1 · The Church Hall</small></div>
   <div id="stats"></div>
   <div class="speed"><button data-speed="0" title="Pause (space)">❚❚</button><button data-speed="1">▶</button><button data-speed="2">▶▶</button><button data-speed="3">▶▶▶</button></div>
-  <div class="places"><button data-place="hall">⛪ Church hall</button><button data-place="house">🏠 14 Elm Terrace</button></div>
 </header>
 <main>
-  <section id="stage"><div id="banner" hidden></div><div id="subs"></div><div class="zoom"><button data-zoom="in" title="Zoom in">+</button><button data-zoom="out" title="Zoom out">−</button><button data-zoom="fit" title="Whole view">⤢</button></div></section>
+  <section id="stage"><div class="placebar"><span class="pb-title">Places</span>
+    <button data-place="hall"><b>⛪ St Mary's Church Hall</b><small>Rehearsals, fans, merch · <span id="pc-hall">0</span> of the band here</small></button>
+    <button data-place="house"><b>🏠 14 Elm Terrace</b><small>Their house · <span id="pc-house">0</span> here</small></button>
+    <button id="radioBtn" class="pb-radio" title="House radio on or off">📻</button></div>
+    <div id="pb-nudge" hidden></div><div id="banner" hidden></div><div id="subs"></div><div class="zoom"><button data-zoom="in" title="Zoom in">+</button><button data-zoom="out" title="Zoom out">−</button><button data-zoom="fit" title="Whole view">⤢</button></div></section>
   <aside id="side">
     <nav id="tabs">
       <button data-tab="band">Band</button><button data-tab="week">Week</button><button data-tab="build">Build</button>
@@ -23,7 +26,7 @@
   </aside>
 </main>
 <div id="modal" hidden><div class="card" id="modalCard"></div></div>
-<audio id="radio" loop></audio>
+<audio id="radio"></audio>
 <footer><img src="/death-cult.png" alt="Death Cult" height="28"></footer>
 <script type="module" src="/src/main.ts"></script>
 </body>

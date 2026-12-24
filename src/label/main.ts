@@ -19,6 +19,7 @@ import { drawPerson, type Face } from '../shared/sprites';
 import { WARDROBES, STYLES, HAIRS, TOPS, BOTTOMS, EXTRAS, lookText, personWord, type Wardrobe, type Look } from '../shared/look';
 import { drawSleeve } from './sleeve';
 import { runStudio } from './tvstudio';
+import { runTour, seenTour, tourButton } from '../shared/tour';
 import { BAND, demoSrc, notebookSong } from '../shared/paprika';
 import { sfx, unlock } from '../ui/sound';
 
@@ -75,10 +76,19 @@ document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(b => b.onclic
 document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach(b => b.onclick = () => { unlock(); setSpeed(Number(b.dataset.speed)); });
 $('#skip').onclick = () => { unlock(); skipToMorning(); };
 ($('#pauseEv') as HTMLInputElement).onchange = e => { pauseEv = (e.target as HTMLInputElement).checked; };
+let camNow: string = '';
 function cams() {
   const acts = Object.values(g.acts).sort((a, b) => a.house - b.house);
-  const html = `<button data-cam="all">Street</button><button data-cam="label">Label</button>` + acts.map(a => `<button data-cam="${a.house}" style="border-color:${hex(a.colour)}">${esc(a.name)}</button>`).join('');
-  const el = $('#cams'); if (el.dataset.sig !== html) { el.dataset.sig = html; el.innerHTML = html; el.querySelectorAll<HTMLButtonElement>('[data-cam]').forEach(b => b.onclick = () => { const c = b.dataset.cam!; view.focus(c === 'all' || c === 'label' ? c : Number(c)); }); }
+  const count = (a: Act) => a.memberIds.filter(id => g.members[id]?.where.startsWith('home')).length;
+  const atLabel = Object.values(g.members).filter(m => !m.where.startsWith('home')).length;
+  const html = `<span class="pb-title">Places</span><button data-cam="all"><b>🗺 Elm Terrace</b><small>The whole street</small></button><button data-cam="label"><b>🏢 The Label</b><small>Studios and offices · ${atLabel} here</small></button>` +
+    acts.map(a => `<button data-cam="${a.house}" style="border-color:${hex(a.colour)}"><b>🏠 ${esc(a.name)}'s house</b><small>No. ${14 + a.house * 2} · ${count(a)} home</small></button>`).join('') +
+    `<button id="radioBtn" class="pb-radio${radioOn ? '' : ' off'}" title="Radio on or off">📻</button>`;
+  const el = $('#cams');
+  if (el.dataset.sig !== html) { el.dataset.sig = html; el.innerHTML = html;
+    el.querySelectorAll<HTMLButtonElement>('[data-cam]').forEach(b => b.onclick = () => { const c = b.dataset.cam!; camNow = c; view.focus(c === 'all' || c === 'label' ? c : Number(c)); cams(); });
+    ($('#radioBtn') as HTMLButtonElement).onclick = () => { radioOn = !radioOn; try { localStorage.setItem('ff-radio', radioOn ? 'on' : 'off'); } catch { /* fine */ } if (!radioOn) ($('#radio') as HTMLAudioElement).pause(); el.dataset.sig = ''; cams(); }; }
+  el.querySelectorAll<HTMLButtonElement>('[data-cam]').forEach(b => b.classList.toggle('on', b.dataset.cam === camNow));
 }
 addEventListener('keydown', e => {
   if ((e.target as HTMLElement).matches('input, select, textarea')) return;
@@ -436,7 +446,8 @@ async function poll(songId: string) {
 }
 for (const sg of Object.values(g.songs)) if (sg.demo?.id) poll(sg.id);
 let radioTrack = Object.values(g.songs).reverse().find(s => s.demo?.status === 'done')?.demo?.id ?? '', playQueue: string[] = [];
-function playRadio() { const a = $('#radio') as HTMLAudioElement; if (!radioTrack) return; a.src = demoSrc(radioTrack); a.volume = 0.6; a.play().catch(() => {}); }
+let radioOn = (() => { try { return localStorage.getItem('ff-radio') !== 'off'; } catch { return true; } })();
+function playRadio() { const a = $('#radio') as HTMLAudioElement; if (!radioTrack || !radioOn) return; a.src = demoSrc(radioTrack); a.volume = 0.6; a.play().catch(() => {}); }
 function playAlbum(albumId: string) {
   const al = g.albums[albumId]; playQueue = al.songIds.map(id => g.songs[id]?.demo).filter(d => d?.status === 'done').map(d => d!.id);
   const a = $('#radio') as HTMLAudioElement; const next = () => { const id = playQueue.shift(); if (!id) { a.onended = null; return; } a.src = demoSrc(id); a.play().catch(() => {}); };
@@ -660,3 +671,19 @@ async function pollArt(key: string) {
   save(); dirty(); if (!['done', 'failed', 'missing'].includes(j0.status)) setTimeout(() => pollArt(key), 5000);
 }
 for (const k of Object.keys(g.art)) pollArt(k);
+
+// ----- walkthrough for new players -----
+const LABEL_TOUR = () => { setSpeed(0); runTour('label', [
+  { title: 'Year one at the label', text: 'You run a small record label for a year. Up to three acts, each living in its own house on Elm Terrace, all coming to your building to work. The aim: hits, fans and money, without wrecking the people who make them.' },
+  { title: 'Seasons and stars', sel: '#season', text: 'The year has four seasons. Each one sets three goals, and each goal you meet is a star. Stars carry over to your next year.' },
+  { title: 'Places', sel: '#cams', text: 'Jump between <b>the whole street</b>, <b>the Label</b> (studios, offices and the rooms you build) and <b>each act’s house</b>. The numbers show who is where. People live at home in the evenings and come to the label for scheduled work.' },
+  { title: 'People', sel: '[data-tab="people"]', before: () => setTab('people'), text: 'Every act and member. Click someone (here or on the map) to open their page: needs, mood, what they want, their story so far, and the stylist. On the map you can <b>drag a person</b> somewhere to send them there, and <b>right-click</b> to shout at them to hurry up.' },
+  { title: 'The week', sel: '[data-tab="week"]', before: () => setTab('week'), text: 'Plan each act’s week in three blocks a day (morning, afternoon, evening): rehearse, record, press, gig, rest or free time. Overwork shows up as stress, then as breakdowns and people quitting.' },
+  { title: 'Inbox', sel: '[data-tab="inbox"]', before: () => setTab('inbox'), text: 'Decisions land here: offers, rows, rival labels, the press. With “pause on events” ticked, time stops when one arrives so you never miss it.' },
+  { title: 'Shows', sel: '[data-tab="shows"]', before: () => setTab('shows'), text: 'Book match days, from pubs and schools up to arenas. On TV you sit in the gallery and <b>direct the cameras yourself</b>: who gets the close-ups matters to the band.' },
+  { title: 'Songs and brands', sel: '[data-tab="songs"]', before: () => setTab('songs'), text: 'Write songs and get real recordings made. Paprika’s notebook holds two more of theirs. On the Brands tab, companies pay to be in your acts’ lives. Every demand you accept costs the band some authenticity or control.' },
+  { title: 'Off you go', sel: '#tourBtn', before: () => setTab('people'), text: 'Time starts when you close this. ⏭ skips to the next morning. Replay the walkthrough from “? How to play” any time.' },
+], () => setSpeed(1)); };
+tourButton($('#top'), LABEL_TOUR);
+const startTour = () => { if (modalOpen) setTimeout(startTour, 500); else LABEL_TOUR(); };
+if (!seenTour('label')) setTimeout(startTour, 700);

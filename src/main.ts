@@ -1,4 +1,5 @@
 import { initCloud, cloudChip } from './shared/cloud';
+import { runTour, seenTour, tourButton } from './shared/tour';
 import { Scenes, type Place } from './view/scene';
 import {
   newGame, tick, build, sell, hire, fire, setRole, talk, acceptOffer, playGym, clock, hourOf, dayOf, DAYS, dissonance,
@@ -46,7 +47,16 @@ addEventListener('keydown', e => {
 });
 addEventListener('pointerdown', unlock, { once: true });
 function setSpeed(s: number) { speed = s; document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach(b => b.classList.toggle('on', Number(b.dataset.speed) === s)); }
-function setPlace(p: Place) { scenes.show(p); document.querySelectorAll<HTMLButtonElement>('[data-place]').forEach(b => b.classList.toggle('on', b.dataset.place === p)); radio(); }
+let lastPC = 0;
+function setPlace(p: Place) { scenes.show(p); document.querySelectorAll<HTMLButtonElement>('[data-place]').forEach(b => b.classList.toggle('on', b.dataset.place === p)); radio(); placeCounts(); }
+const PLACE_NAME: Record<string, string> = { hall: "St Mary's Church Hall", house: '14 Elm Terrace' };
+function placeCounts() {
+  const n = { hall: 0, house: 0 } as Record<string, number>; for (const m of g.members) if (!m.quit && (m.loc === 'hall' || m.loc === 'house')) n[m.loc]++;
+  $('#pc-hall').textContent = String(n.hall); $('#pc-house').textContent = String(n.house);
+  const here = scenes.place, other = here === 'hall' ? 'house' : 'hall', nudge = $('#pb-nudge');
+  if (!modalOpen && n[here] === 0 && n[other] > 0) { nudge.hidden = false; nudge.textContent = `Nobody's here right now. The band are at ${PLACE_NAME[other]} → go there`; nudge.onclick = () => setPlace(other as Place); }
+  else nudge.hidden = true;
+}
 function setTab(t: string) { tab = t; panelSig = ''; document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); if (t !== 'build') scenes.buildType = null; renderPanel(); }
 function flash(text: string) { const d = document.createElement('div'); d.innerHTML = `<b>!</b> ${esc(text)}`; $('#subs').appendChild(d); setTimeout(() => d.remove(), 9000); }
 
@@ -61,6 +71,7 @@ function frame(now: number) {
     while (acc >= 1 && n < 200) { acc -= 1; n++; const hBefore = hourOf(g.minute); tick(g); if (hourOf(g.minute) !== hBefore) save(); if (afterTick()) break; }
   }
   scenes.render(g, now);
+  if (now - lastPC > 500) { lastPC = now; placeCounts(); }
   stats(); subs(); banner();
   if (now % 500 < 20 || panelSig === '') renderPanel();
   requestAnimationFrame(frame);
@@ -216,7 +227,7 @@ panel.addEventListener('click', e => {
   if (act === 'fire') fire(g, b.dataset.t as StaffType);
   if (act === 'write') writeSong();
   if (act === 'demo') recordDemo(id);
-  if (act === 'radio') { radioTrack = id; radio(); flash('The house radio is playing the demo.'); }
+  if (act === 'radio') { radioTrack = id; radioFresh = true; if (!radioOn) { radioOn = true; radioButton(); } if (scenes.place !== 'house') setPlace('house'); else radio(); flash('The house radio is playing the demo.'); }
   panelSig = ''; renderPanel();
 });
 panel.addEventListener('change', e => {
@@ -238,7 +249,7 @@ function writeSong() {
   if (err) { $('#sErr').textContent = err; return; }
   const baked = bakedDemo(title);
   g.songs.push({ id: `song${g.nextId++}`, title: title.slice(0, 40), style, demo: baked });
-  if (baked) { radioTrack = baked.id; radio(); sfx.cheer(); flash(`Paprika already had a recording of “${title}”. It's on the house radio.`); }
+  if (baked) { radioTrack = baked.id; radioFresh = true; radio(); sfx.cheer(); flash(`Paprika already had a recording of “${title}”. It's on the house radio.`); }
   save(); (document.activeElement as HTMLElement)?.blur();
 }
 async function recordDemo(id: string) {
@@ -259,18 +270,25 @@ async function poll(songId: string) {
   const song = g.songs.find(s => s.id === songId); if (!song?.demo?.id) return;
   if (['done', 'failed'].includes(song.demo.status)) return;
   try { const j = await (await fetch(`/api/song/status?id=${song.demo.id}`)).json(); song.demo.status = j.status; song.demo.reason = j.reason;
-    if (j.status === 'done') { sfx.cheer(); flash(`The demo of “${song.title}” is back from the studio.`); radioTrack = song.demo.id; radio(); }
+    if (j.status === 'done') { sfx.cheer(); flash(`The demo of “${song.title}” is back from the studio.`); radioTrack = song.demo.id; radioFresh = true; radio(); }
   } catch { /* try again */ }
   save(); panelSig = '';
   if (!['done', 'failed', 'missing'].includes(song.demo.status)) setTimeout(() => poll(songId), 6000);
 }
 for (const s of g.songs) if (s.demo?.id) poll(s.id);
 let radioTrack = [...g.songs].reverse().find(s => s.demo?.status === 'done')?.demo?.id ?? '';
+// The house radio plays a demo once when you walk in, then goes quiet. 📻 turns it off for good.
+let radioOn = (() => { try { return localStorage.getItem('ff-radio') !== 'off'; } catch { return true; } })(), radioLast = 0, radioFresh = false;
 function radio() {
   const a = $('#radio') as HTMLAudioElement;
-  if (scenes.place === 'house' && radioTrack) { const src = demoSrc(radioTrack); if (!a.src.endsWith(src)) a.src = src; a.volume = 0.5; a.play().catch(() => {}); }
-  else a.pause();
+  if (!radioOn || scenes.place !== 'house' || !radioTrack) { a.pause(); return; }
+  const src = demoSrc(radioTrack);
+  if (!radioFresh && performance.now() - radioLast < 5 * 60_000) return;
+  radioFresh = false; radioLast = performance.now(); a.src = src; a.currentTime = 0; a.volume = 0.45; a.play().catch(() => {});
 }
+function radioButton() { const b = $('#radioBtn'); b.classList.toggle('off', !radioOn); b.title = radioOn ? 'House radio: on (plays a song once when you go in). Click to turn off.' : 'House radio: off. Click to turn on.'; }
+$('#radioBtn').onclick = () => { radioOn = !radioOn; try { localStorage.setItem('ff-radio', radioOn ? 'on' : 'off'); } catch { /* fine */ } radioButton(); if (radioOn) { radioFresh = true; radio(); } else ($('#radio') as HTMLAudioElement).pause(); };
+radioButton();
 
 // ----- modals: school gym and the end of the week -----
 function modal(html: string) { modalOpen = true; $('#modalCard').innerHTML = html; $('#modal').hidden = false; }
@@ -307,3 +325,19 @@ else if (g.gym.status === 'prep') gymPrep();
 setSpeed(1); setPlace('hall'); setTab('band');
 document.querySelectorAll<HTMLButtonElement>('[data-zoom]').forEach(b => b.onclick = () => { const z = b.dataset.zoom; if (z === 'in') scenes.zoomCentre(1.3); else if (z === 'out') scenes.zoomCentre(1 / 1.3); else scenes.resetCam(); });
 requestAnimationFrame(frame);
+
+// ----- start where the band are, and walk new players through it -----
+setPlace(g.members.some(m => !m.quit && m.loc === 'hall') ? 'hall' : 'house');
+const HALL_TOUR = () => { setSpeed(0); runTour('hall', [
+  { title: 'Welcome to FAME FARM', text: "You've got Paprika, five girls, for one week. In a few days they play a school gym show (the countdown is up here). Get a grade B or better and keep all five, and they move on to the record label." , sel: '#stats' },
+  { title: 'Two places to look at', sel: '.placebar', text: "<b>St Mary's Church Hall</b> is where they rehearse and fans come. <b>14 Elm Terrace</b> is the house they live in. Switch between them here. The numbers show how many of the band are in each, and 📻 turns the house radio on or off." },
+  { title: 'Time', sel: '.speed', text: 'The week runs like Theme Hospital: pause, play, fast and faster. Space bar pauses. Nothing happens while paused, so stop and think whenever you like.' },
+  { title: 'The band', sel: '[data-tab="band"]', before: () => setTab('band'), text: 'Each girl has needs (sleep, food, fun, privacy) and stress. Keep them out of the red. The <b>public self</b> bar is the gap between the girl in the house and the one the fans see. In the evenings you can <b>Talk</b> to them and find out who they really are.' },
+  { title: 'The week', sel: '[data-tab="week"]', before: () => setTab('week'), text: 'Plan each work day: rehearse to build dance and vocals, or do signings to bring in fans. Rest matters too. Tired, stressed people quit.' },
+  { title: 'Build the hall', sel: '[data-tab="build"]', before: () => setTab('build'), text: "Put things in the hall like Theme Park: a merch stall, a tea urn, seats. Fans spend money and tell you what they think on the Fans tab. The Levers tab sets prices." },
+  { title: 'Songs', sel: '[data-tab="desk"]', before: () => setTab('desk'), text: "Paprika already have “Kiss Maybe”, with a real recording. Their notebook holds two more. Write them here, or write your own, and the studio records them." },
+  { title: 'The map', sel: '#stage', before: () => setTab('band'), text: 'Click anyone to see what they are doing. Zoom with the + and − buttons, the mouse wheel or a pinch, and drag to look around. The 👁 button next to each girl takes you to her.' },
+  { title: "That's it", sel: '#tourBtn', text: 'The week starts when you close this. You can replay the walkthrough from “? How to play” at any time.' },
+], () => setSpeed(1)); };
+tourButton($('#top'), HALL_TOUR);
+if (!seenTour('hall')) setTimeout(HALL_TOUR, 600);
